@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: polytech-grab
+    runtime: python
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: pip install -r requirements.txt
+    startCommand: PUBLIC_BASE_URL="$RENDER_EXTERNAL_URL" python server.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
