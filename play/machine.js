@@ -1,10 +1,10 @@
 import {claw,points,names,roles,toy,ballBank} from './art.js?v=mp2';
-import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js?v=mp2';
-import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=mp2b';
+import {clamp,duration,ease,prizes,attempt,startZ,clampDepth,pointerPosition,scoring,restock} from './logic.js?v=aim3';
+import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=aim3';
 export function machine(onChange,onBack,onRepeat){
  const stage=$('stage'),win=$('win'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('mp-toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;
- let fx=[],reported=false,won=false,notice=0,lastScore='';
+ let attempts=0,slip=null,fx=[],reported=false,won=false,notice=0,lastScore='';
  const pos={x:0,z:0};
  function setStats(){
    value('time',Math.ceil(left));$('time').classList.toggle('urgent',left<=8);value('score',score);value('best',best);
@@ -30,9 +30,13 @@ export function machine(onChange,onBack,onRepeat){
    stage.setAttribute('viewBox','0 0 1000 '+H);
    stage.innerHTML=`<g class="zoom"><g>${ballBank(1000,H,0)}</g><g id="pads">${items.map(p=>`<ellipse transform="${tx(p)}" cy="72" rx="98" ry="25" fill="url(#shadeBall)" opacity="${p.empty?0:1}"/>`).join('')}</g><g id="toys">${items.map((p,j)=>`<use data-id="${j}" visibility="${p.empty?'hidden':'visible'}" href="#pet${p.i}" transform="${tx(p)}"/>`).join('')}</g>
      <g pointer-events="none">${ballBank(1000,H+25,1)}</g>
-     <g id="aim" fill="none" stroke-linecap="round" pointer-events="none"><path id="ray" stroke="#e63246" stroke-width="3" stroke-dasharray="3 12"/>
-     <g id="target" stroke="#fff"><circle r="94" stroke-width="13" opacity=".94"/><circle id="ring" r="94" stroke-width="7" stroke="#e63246"/>
-     <path id="cursor" d="M-17 -111L0 -92L17 -111Q18 -116 13 -116H-13Q-18 -116 -17 -111Z" stroke-width="4" fill="#e63246"/></g></g>
+     <g id="aim" fill="none" stroke-linecap="round" pointer-events="none">
+      <path id="ray" stroke="#27292d" opacity=".58" stroke-width="3" stroke-dasharray="3 12"/>
+      <g id="target">
+       <path d="M-36 0h17M19 0h17M0 -36v17M0 19v17" stroke="white" stroke-width="11"/>
+       <path d="M-36 0h17M19 0h17M0 -36v17M0 19v17" stroke="#181a20" stroke-width="5"/>
+       <circle r="8" fill="#e63246" stroke="white" stroke-width="4"/>
+      </g></g>
      ${claw}<g id="cargo"></g><g id="fx"></g></g>`;
    if(phase==='drop'&&hit)carry();render(0);
  }
@@ -60,7 +64,7 @@ export function machine(onChange,onBack,onRepeat){
    if(moving){
      const u=cool;
      cy+=(bot-top)*(ease(u/.47)-ease((u-.69)/.55));
-     grip=ease((u-.44)/.21)-ease((u-1.6)/.17);
+     grip=ease((u-.44)/.21)-ease((u-(hit?1.6:.82))/.17);
      if(hit){cx+=(145-mx)*ease((u-1.14)/.51);k=1-ease((u-1.57)/.25);roll=Math.sin(ease((u-1.14)/.51)*Math.PI)*6}
    }
    const v=(cy-H*.035)/s, path='M0 10V'+(v-39);
@@ -72,19 +76,18 @@ export function machine(onChange,onBack,onRepeat){
      let [hx,hy]=place(hit.x,hit.z),g=ease((cool-.45)/.2);
      set($('cargo'),'translate('+(hx+(cx-hx)*g)+' '+(hy+(cy+97*s-hy)*g)+') rotate('+(hit.tilt*(1-g)-roll)+') scale('+size(hit.z)*k+')');
    }
-   $('aim').style.display=phase==='aim'||idle?'':'none';
-   if(!moving){
-     const over=nearest(items,x,z),color=over&&!idle?'#048855':'#e63246';
-     
-     $('ray').setAttribute('stroke',color);
-     $('ray').setAttribute('d','M'+mx+' '+(cy+111*s)+'V'+(my-123*s));$('ray').style.strokeDashoffset=-t*35;
-     set($('target'),'translate('+mx+' '+my+') scale('+s+')');$('ring').setAttribute('stroke',color);$('cursor').setAttribute('fill',color);
-     $('aim').style.opacity=idle?0:1;
-     const focus=(!idle&&over)?over.i:-1;
-     if(stage.dataset.focus!==String(focus)){
-        stage.dataset.focus=String(focus);
-        names.forEach((_,i)=>$('token'+i).classList.toggle('focused',i===focus));
-     }
+   if(moving&&slip&&!reduced){
+     // An off-centre toy lifts a little, then falls back into its original slot.
+     const lift=ease((cool-.60)/.20)*(1-clamp((cool-.80)/.24,0,1)**2);
+     const dir=slip.x<pos.x?1:-1;
+     const node=$('toys').children[items.indexOf(slip)];
+     set(node,'translate('+(dir*11*s*lift)+' '+(-46*s*lift)+') '+tx(slip)+' rotate('+(dir*14*lift)+')');
+   }
+   $('aim').style.display=phase==='aim'?'':'none';
+   if(phase==='aim'){
+     const end=my-44*s,begin=cy+120*s;
+     $('ray').setAttribute('d',end>begin?'M'+mx+' '+begin+'V'+end:'');
+     set($('target'),'translate('+mx+' '+my+') scale('+s+')');
    }
    const zoom=(!reduced&&moving&&hit) ? .055*(ease((cool-.18)/.42)-ease((cool-.94)/.42)):0;
    if(zoom||stage.style.transform){
@@ -97,14 +100,14 @@ export function machine(onChange,onBack,onRepeat){
    if(hit)$('bonus').insertAdjacentHTML('afterbegin',toy(hit.i));
    $('bonus').hidden=false;notice=1.2}
  function collect(){
-   if(won)return;won=true;
+   if(won)return;won=true;attempts++;
    if(hit){
      const n=scoring(points[hit.i],streak);score+=n;streak++;catches++;caught.push(hit.i);syncAlbum();album.add(hit.i);save('mp-toys',[...album]);
      if(score>best){best=score;save('best',score)}
      const token=$('token'+hit.i);
      if(!reduced)token.animate([{transform:'scale(1)'},{transform:'scale(1.13)',background:'#ffe4e6'},{transform:'scale(1)'}],{duration:570,easing:'ease-out'});
      flash(roles[hit.i]+'  +'+n+(n>points[hit.i]?'  ×'+n/points[hit.i]:''));chord([524,660,784,1048]);burst(145,H*.33);setStats();
-   }else{streak=0;flash('Мимо!');chord([250,155])}
+   }else{streak=0;flash(slip?'Выскользнула!':'Мимо!');chord(slip?[494,370,247]:[250,155])}
    onChange();
  }
  function finish(){
@@ -125,7 +128,7 @@ export function machine(onChange,onBack,onRepeat){
       }
     }
     $('summary').hidden=false;
-    $('summary').innerHTML=`<div class="result">${toy(caught.at(-1)??2)}<h2>${end?'Раунд окончен':'Пауза'}</h2><strong>${score}</strong><span>${end?'Поймано игрушек: '+catches:'Осталось '+Math.ceil(left)+' с'}</span>
+    $('summary').innerHTML=`<div class="result">${toy(caught.at(-1)??2)}<h2>${end?'Раунд окончен':'Пауза'}</h2><strong>${score}</strong><span>${end?(attempts?'Поймано '+catches+' из '+attempts+' · Точность '+Math.round(catches*100/attempts)+'%':'Нет попыток'):'Осталось '+Math.ceil(left)+' с'}</span>
     ${end&&isLocal?'<button id="exploreLocal" class="primary">'+(caught.length?'Мои профессии · '+new Set(caught).size:'Все профессии')+'</button>':''}
     ${end&&!isLocal?'<span>Открой профессии на телефоне</span>':'<button id="resume" class="primary">'+icon('play')+(end?'Ещё раз':'Продолжить')+'</button>'}
     <button class="text" id="home">${end?'К автомату':'Завершить раунд'}</button></div>`;
@@ -136,12 +139,12 @@ export function machine(onChange,onBack,onRepeat){
  function reset(mode){
    $('recap').hidden=true;
    if(mode==='remote')for(const d of document.querySelectorAll('dialog[open]'))d.close();
-   phase=mode==='none'?'idle':'aim';owner=mode;left=duration;streak=score=catches=notice=0;hit=null;items=prizes();caught=[];paused=false;pos.x=pos.z=0;lastScore='';fx=[];lastTime=performance.now();
+   phase=mode==='none'?'idle':'aim';owner=mode;left=duration;streak=score=catches=attempts=notice=0;hit=slip=null;items=prizes();caught=[];paused=false;pos.x=0;pos.z=startZ;lastScore='';fx=[];lastTime=performance.now();
    $('summary').hidden=$('bonus').hidden=true;setStats();paint();win.classList.toggle('active',phase==='aim');if(phase==='aim')chord([520,660,880]);onChange();
  }
  function grab(){
     if(phase!=='aim'||paused)return false;
-    phase='drop';cool=0;won=reported=false;hit=nearest(items,pos.x,pos.z);if(hit)carry();beep(330,.16);onChange();return true;
+    phase='drop';cool=0;won=reported=false;({hit,slip}=attempt(items,pos.x,pos.z));if(hit)carry();beep(330,.16);onChange();return true;
  }
  let paintedAt=0;
  function tick(now){
@@ -154,7 +157,7 @@ export function machine(onChange,onBack,onRepeat){
      if(phase==='drop'){
        cool+=delta;
        if(cool>=.5&&!reported){beep(184,.09);reported=true}
-       if(cool>=(hit?1.58:.76))collect();
+       if(cool>=(hit?1.58:slip?1.04:.76))collect();
        if(cool>=(hit?1.85:1.26)){
          if(hit){
             const fresh=restock(items,hit,catches);$('cargo').innerHTML='';
@@ -164,24 +167,24 @@ export function machine(onChange,onBack,onRepeat){
               if(!reduced)node.animate([{opacity:0},{opacity:1}],{duration:280});
             }
          }
-         hit=null;phase='aim';onChange();
+         if(slip)set($('toys').children[items.indexOf(slip)],tx(slip));
+         hit=slip=null;phase='aim';onChange();
        }
      }
      if(!left&&phase==='aim'){finish();return}
    }
    if((phase!=='idle'&&now-paintedAt>15)||now-paintedAt>(reduced?500:40)){render(dt);paintedAt=now}
  }
- function aim(x,z){if(phase==='aim'&&!paused){pos.x=clamp(x);pos.z=clamp(z)}}
+ function aim(x,z){if(phase==='aim'&&!paused){pos.x=clamp(x);pos.z=clampDepth(z)}}
  function point(e){
     if(owner!=='local'||paused||phase!=='aim')return;
     const rect=stage.getBoundingClientRect(),x=(e.clientX-rect.x)/rect.width*1000,y=(e.clientY-rect.y)/rect.height*H;
-    const p=items.filter(p=>!p.empty).map(p=>{let [a,b]=place(p.x,p.z);return {p,d:Math.hypot(a-x,b-y)}}).sort((a,b)=>a.d-b.d)[0];
-    if(p&&p.d<85*size(p.p.z)){aim(p.p.x,p.p.z)}else{let z=clamp((y-place(0,0)[1])/Math.min(H*.157,145*scale));aim((x-500)/(443+z*12),z)}
+    const pos=pointerPosition(x,y,place(0,0)[1],Math.min(H*.157,145*scale));
+    aim(pos.x,pos.z);
  }
  stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);point(e)};stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))point(e)};
  function status(){
-   const focus=phase==='aim'?nearest(items,pos.x,pos.z):hit;
-   return {aimed:focus?.i??-1,phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1),found:phase==='result'?[...new Set(caught)]:undefined}}
+   return {attempts,streak,phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1),found:phase==='result'?[...new Set(caught)]:undefined}}
  new ResizeObserver(paint).observe(win);paint();setStats();
  return {aim,grab,pause,tick,pos,reset,status,get phase(){return phase},get paused(){return paused}};
 }

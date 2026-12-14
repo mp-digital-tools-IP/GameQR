@@ -1,13 +1,14 @@
+import {depthLimit} from './logic.js?v=aim3';
 // The screen owns the queue and game state. Only gamepad input crosses the channel.
 export const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 export const newCode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
 export const address=code=>'polygrab-mp-v2-'+code;
 export function padUrl(page,code){
- const url=new URL('./',page);url.searchParams.set('pad',code);return url.href;
+ const url=new URL('./',page);url.searchParams.set('pad',code);url.searchParams.set('v','aim3');return url.href;
 }
 export function validInput(msg,turn,prev){
  return !!msg && msg.kind==='control' && msg.turn===turn &&
-  Number.isSafeInteger(msg.seq)&&msg.seq>prev&&[msg.x,msg.z].every(x=>Number.isFinite(x)&&Math.abs(x)<=1)&&
+  Number.isSafeInteger(msg.seq)&&msg.seq>prev&&Number.isFinite(msg.x)&&Math.abs(msg.x)<=1&&Number.isFinite(msg.z)&&Math.abs(msg.z)<=depthLimit&&
   [msg.pause,msg.fire].every(n=>Number.isSafeInteger(n)&&n>=0)&&typeof msg.start==='boolean';
 }
 export function send(conn,msg){

@@ -32,9 +32,9 @@ const pad=`<section class="pad" id="pad" hidden><div class="padtop"><b id="padTi
 <div class="firezone"><button class="primary" id="fire">${icon('claw')}<span>Хватай!</span></button><div id="tip">Стрелки для движения, пробел для захвата</div></div></section>`;
 const help=`<dialog id="guide"><div>${button('closeGuide','close','Закрыть')}<h2>Как играть</h2><ol>
 <li>Отсканируй QR-код камерой телефона и нажми «Начать». Можно играть и на одном устройстве.</li>
-<li>Двигай джойстик или используй стрелки. Можно коснуться игрушки на игровом поле в локальном режиме.</li>
-<li>Когда кольцо станет зелёным, жми «Хватай!» или пробел. За 45 секунд собери как можно больше игрушек.</li>
-<li>Лови без промахов, чтобы увеличить очки до ×3. Золотая зачётка даёт 250 очков.</li>
+<li>Наведи красную точку на центр игрушки. Используй джойстик или стрелки. На игровом экране можно целиться пальцем или мышью.</li>
+<li>Жми «Хватай!» или пробел. Если зацепишь край, игрушка выскользнет. У золотой зачётки зона захвата меньше.</li>
+<li>За 45 секунд собери как можно больше игрушек. Третий и четвёртый захваты подряд дают ×2, с пятого — ×3. Промах обнуляет серию.</li>
 <li>После раунда открой «Мои профессии». У каждой игрушки есть задача и ссылка на программу Московского Политеха.</li></ol><a class="wifi" id="lanpack" href="./PolyGrab-WiFi.zip" download>Скачать игру для локальной сети</a><button class="primary" id="guideOk">Всё понятно</button></div></dialog>`;
 export function makeUI(remote){
  $('game').innerHTML=defs+`<div class="shell ${remote?'remote':''}">
@@ -81,12 +81,20 @@ export function makeUI(remote){
  <div class="grid">${names.map((n,i)=>`<button id="item${i}" aria-label="${n}" title="${roles[i]}">${toy(i)}<strong>${n}</strong><i>${icon('check')}</i></button>`).join('')}</div>
  </div></dialog>`;
 }
-export function targetInfo(i){
+// The controller shows completed attempts only. Never signal a possible hit.
+export function roundInfo({attempts=0,catches=0,streak=0}){
  const el=$('targetInfo');
- const n=Number.isInteger(i)&&i>=0&&i<names.length?i:-1;
- if(el.dataset.id===String(n))return;
- el.dataset.id=n;
- el.innerHTML=n<0?'Наведи клешню на игрушку':toy(n)+'<div><strong>'+names[n]+'</strong> <span>'+points[n]+' очков</span><small>'+roles[n]+'</small></div>';
+ const mult=1+Math.min(2,Math.floor(streak/2));
+ const key=[attempts,catches,mult].join('/');
+ if(el.dataset.id===key)return;
+ el.dataset.id=key;
+ el.replaceChildren();
+ const label=document.createElement('strong');
+ label.textContent=attempts?'Поймано '+catches+' из '+attempts:'Целься в центр игрушки';
+ el.append(label);
+ if(mult>1){
+   const bonus=document.createElement('span');bonus.textContent='×'+mult;el.append(bonus);
+ }
 }
 export function drawQR(url,target=$('qr')){
  const qr=qrcode(0,'M');qr.addData(url);qr.make();

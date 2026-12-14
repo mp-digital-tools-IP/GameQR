@@ -58,8 +58,8 @@ nav{display:flex;gap:.5em}
 .trayname{font-size:.98em;letter-spacing:-.03em;font-weight:670;gap:.5em}.trayname b{font-weight:500;color:#71757c}
 .token{height:77%;position:relative;gap:.21em;font-weight:600;letter-spacing:-.04em;font-size:.94em;padding:.2em .33em;border-radius:.9em}
 .token img{height:100%;max-width:4.1vw;object-fit:contain;aspect-ratio:1;transition:transform .24s ease}
-.token:hover,.token.focused{background:#f0f1f3}
-.token:hover img,.token.focused img{transform:translateY(-5%) scale(1.14)}
+.token:hover{background:#f0f1f3}
+.token:hover img{transform:translateY(-5%) scale(1.14)}
 .token.won:before{content:'';position:absolute;right:.23em;bottom:.22em;background:#12945d;border-radius:100%;width:.47em;height:.47em}
 #all{border-radius:50%;min-width:1.75em;height:1.75em}#all:hover{background:#f0f1f3}
 aside{width:clamp(315px,min(29.5vw,47.5vh),670px);display:flex;min-height:0}
@@ -234,8 +234,8 @@ dialog .primary{font-size:20px}dialog::backdrop{background:#14171c7a;backdrop-fi
 
 
 .targetInfo{display:flex;align-items:center;justify-content:center;gap:.45em;height:3.05em;min-height:2em;width:100%;font-size:1em;font-weight:450;letter-spacing:-.02em;color:var(--muted)}
-.targetInfo img{width:3.05em;height:3.05em;animation:lift .22s ease-out}
-.targetInfo strong{font-weight:650;color:var(--ink)}.targetInfo span{color:#14764a;font-weight:570}
+.targetInfo strong{font-weight:550;color:var(--ink)}
+.targetInfo span{color:white;background:#cd1730;font-weight:650;border-radius:20px;padding:4px 10px}
 .remote .targetInfo{font-size:clamp(16px,2.4vh,24px)}
 @media(max-aspect-ratio:11/10){.shell:not(.remote) .targetInfo{display:none}.remote .targetInfo{font-size:clamp(14px,2.1vh,18px)}}
 @media(orientation:landscape) and (max-height:540px){.shell .targetInfo{display:none}}
@@ -248,8 +248,7 @@ dialog .primary{font-size:20px}dialog::backdrop{background:#14171c7a;backdrop-fi
 .tray .token img{width:100%;height:100%;max-width:4.15vw;object-fit:contain}
 #browse{display:none}
 #bonus,.toast{white-space:normal;width:max-content;max-width:94%;font-size:clamp(14px,2.1vmin,26px)}
-#targetInfo small{display:block;color:#444953;font-size:max(.82em,13px);line-height:1.13;margin-top:.18em}
-#targetInfo img{flex:none}
+#bonus,.toast{pointer-events:none}
 .result{gap:.5em;max-height:96%;overflow:auto}
 .result h2{margin:0}
 .result>img{width:min(5.3em,12vh)}

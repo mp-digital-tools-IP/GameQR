@@ -1,8 +1,8 @@
 import {hostRelay,joinRelay} from './relay.js';
-import {makeUI,drawQR,targetInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=mp2b';
-import {machine} from './machine.js?v=mp2b';
-import {advance,clamp,duration} from './logic.js?v=mp2';
-import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js';
+import {makeUI,drawQR,roundInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=aim3';
+import {machine} from './machine.js?v=aim3';
+import {advance,clamp,duration,startZ} from './logic.js?v=aim3';
+import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js?v=aim3';
 const number=new URLSearchParams(location.search).get('pad'),phone=/^\d{6}$/.test(number||'');
 
 makeUI(phone);common();
@@ -69,7 +69,7 @@ function display(){
  }
  function start(here){
    local=here;finished=0;stop();game.reset(here?'local':'remote');stayAwake();
-   if(here){value('tip',touch?'Коснись игрушки или двигай джойстик':'Стрелки для движения, пробел для захвата');$('local').blur()}
+   if(here){value('tip',touch?'Наведи точку пальцем или джойстиком':'Стрелки для движения, пробел для захвата');$('local').blur()}
  }
  function remove(p){
    if(!p||!queue.includes(p))return;
@@ -157,9 +157,9 @@ function display(){
  onFrame((ts,dt)=>{
     if(local&&!game.paused&&game.phase==='aim')advance(game.pos,vel,dt);
     game.tick(ts);
-    if(local)targetInfo(game.status().aimed);
+    if(local)roundInfo(game.status());
     if(current){
-       const s=game.status(),mark=s.left+'/'+s.phase+'/'+s.paused+'/'+s.aimed;
+       const s=game.status(),mark=s.left+'/'+s.phase+'/'+s.paused;
        if((lastSent!==mark&&ts-lastTimer>=70)||ts-lastTimer>1200){lastSent=mark;lastTimer=ts;broadcast()}
     }
  });
@@ -181,7 +181,7 @@ function display(){
 function pad(){
  const session=id();let useRelay=false;
  let conn=null,peer=null,closePeer=null,ended=false,ready=false,phase='',paused=false,seq=0,lastSeq=-1,oldScore=0,stamp=0,locked=false,timeout=null,seen=0,firstTry=0;
- const input={x:0,z:0,turn:'',start:false,fire:0,pause:0};
+ const input={x:0,z:startZ,turn:'',start:false,fire:0,pause:0};
  function emit(){return send(conn,{...input,kind:'control',seq:++seq})}
  function screen(ctrl,title,sub,btn=''){
     document.querySelector('.shell').classList.toggle('playing',ctrl);$('waiting').hidden=ctrl;$('pad').hidden=!ctrl;
@@ -202,7 +202,7 @@ function pad(){
      return;
    }
    if(s.kind!=='state'||!s.turn||!Number.isSafeInteger(s.seq))return;
-   if(input.turn!==s.turn){lastSeq=-1;input.turn=s.turn;input.start=false;input.fire=input.pause=0;locked=false;input.x=input.z=0}
+   if(input.turn!==s.turn){lastSeq=-1;input.turn=s.turn;input.start=false;input.fire=input.pause=0;locked=false;input.x=0;input.z=startZ}
    if(s.seq<=lastSeq)return;
    lastSeq=s.seq;ready=true;
    const before=phase;phase=s.phase;paused=s.paused;
@@ -211,15 +211,15 @@ function pad(){
    if(phase==='idle'){screen(false,'Ты у пульта!','Комната '+number+' · 45 секунд на раунд',input.start?'Запускаем…':'Начать');return}
    if(phase==='result'){
       if(before!=='result'){roundResults(s);chord([660,784,1048])}
-      screen(false,'Раунд окончен',s.score+' очков · Игрушек: '+s.catches,'Ещё раз');return;
+      screen(false,'Раунд окончен',s.score+' очков · Поймано '+s.catches+(s.attempts?' из '+s.attempts:''),'Ещё раз');return;
    }
-   screen(true);targetInfo(s.aimed);
+   screen(true);roundInfo(s);
    if(phase==='drop'||before==='drop'&&phase==='aim'){locked=false}
-   if(before==='drop'&&phase==='aim'&&s.lastScore==='Мимо!')toast('Мимо!');
+   if(before==='drop'&&phase==='aim'&&['Мимо!','Выскользнула!'].includes(s.lastScore))toast(s.lastScore);
    value('padTitle',paused?'Пауза':'Пульт · '+number);
    $('fire').disabled=paused||phase!=='aim'||locked;
    if($('pause').dataset.paused!==String(paused)){$('pause').dataset.paused=paused;$('pause').innerHTML=icon(paused?'play':'pause');$('pause').ariaLabel=paused?'Продолжить':'Пауза'}
-   value('tip',paused?'Нажми ▶, чтобы продолжить':phase==='drop'?'Идёт захват…':s.aimed>=0?'Цель в кольце. Жми «Хватай!»':'Двигай джойстик до зелёного кольца');
+   value('tip',paused?'Нажми ▶, чтобы продолжить':phase==='drop'?'Идёт захват…':'Веди красную точку джойстиком');
  }
  function lost(c){
     if(ended||conn!==c)return;
