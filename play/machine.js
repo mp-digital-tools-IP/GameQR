@@ -1,44 +1,47 @@
-import {claw,points,names,toy,ballBank} from './art.js';
-import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js';
-import {$,chord,beep,icon,read,save,value} from './ui.js';
+import {claw,points,names,toy,ballBank} from './art.js?v=mp1';
+import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js?v=mp1';
+import {$,chord,beep,icon,read,save,value} from './ui.js?v=mp1';
 export function machine(onChange,onBack,onRepeat){
  const stage=$('stage'),win=$('win'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;
+ let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('mp-toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;
  let fx=[],reported=false,won=false,notice=0,lastScore='';
  const pos={x:0,z:0};
  function setStats(){
    value('time',Math.ceil(left));$('time').classList.toggle('urgent',left<=8);value('score',score);value('best',best);
-   value('count','Собрано на этом экране: '+album.size+' из 6');names.forEach((s,i)=>$('item'+i).classList.toggle('won',album.has(i)));
+   value('total',album.size+'/6');value('count','Собрано на этом экране: '+album.size+' из 6');
+   names.forEach((s,i)=>{
+     $('item'+i).classList.toggle('won',album.has(i));$('token'+i).classList.toggle('won',album.has(i));
+   });
  }
  function place(x,z){
-    const gap=Math.min(H*.138,139*scale);
-    return [500+x*(399+12*z),H-Math.min(H*.099,94*scale)+(z-1)*gap];
+    const gap=Math.min(H*.157,145*scale);
+    return [500+x*(443+12*z),H-Math.min(H*.128,105*scale)+(z-1)*gap];
  }
- function size(z){return scale*(1.105+.074*z)}
+ function size(z){return scale*(1.04+.069*z)}
  function tx(p){const [x,y]=place(p.x,p.z);return 'translate('+x+' '+y+') rotate('+p.tilt+') scale('+size(p.z)+')'}
  const set=(el,text)=>el.setAttribute('transform',text);
  function paint(){
    const rect=win.getBoundingClientRect();if(!rect.width)return;
-   H=1000*win.clientHeight/win.clientWidth;scale=Math.min(1.13,H/657);
+   H=1000*win.clientHeight/win.clientWidth;scale=Math.min(1.12,H/680);
    stage.setAttribute('viewBox','0 0 1000 '+H);
-   stage.innerHTML=`<g>${ballBank(1000,H,0)}</g><g id="toys">${items.map((p,j)=>`<use data-id="${j}" visibility="${p.empty?'hidden':'visible'}" href="#pet${p.i}" transform="${tx(p)}"/>`).join('')}</g>
+   stage.innerHTML=`<g class="zoom"><g>${ballBank(1000,H,0)}</g><g id="pads">${items.map(p=>`<ellipse transform="${tx(p)}" cy="72" rx="98" ry="25" fill="url(#shadeBall)" opacity="${p.empty?0:1}"/>`).join('')}</g><g id="toys">${items.map((p,j)=>`<use data-id="${j}" visibility="${p.empty?'hidden':'visible'}" href="#pet${p.i}" transform="${tx(p)}"/>`).join('')}</g>
      <g pointer-events="none">${ballBank(1000,H+25,1)}</g>
-     <g id="aim" fill="none" stroke-linecap="round" pointer-events="none"><path id="ray" stroke="#fff9cd" stroke-width="4" stroke-dasharray="3 13" opacity=".92"/>
-     <g id="target" stroke="#301549"><circle r="82" stroke-width="13" opacity=".59"/><circle id="ring" r="82" stroke-width="7" stroke="#fffa93"/>
-     <path id="cursor" d="M-17 -111L0 -92L17 -111Q18 -116 13 -116H-13Q-18 -116 -17 -111Z" stroke-width="4" fill="#ffff8c"/></g></g>
-     ${claw}<g id="cargo"></g><g id="fx"></g>`;
+     <g id="aim" fill="none" stroke-linecap="round" pointer-events="none"><path id="ray" stroke="#e63246" stroke-width="3" stroke-dasharray="3 12"/>
+     <g id="target" stroke="#fff"><circle r="94" stroke-width="13" opacity=".94"/><circle id="ring" r="94" stroke-width="7" stroke="#e63246"/>
+     <path id="cursor" d="M-17 -111L0 -92L17 -111Q18 -116 13 -116H-13Q-18 -116 -17 -111Z" stroke-width="4" fill="#e63246"/></g></g>
+     ${claw}<g id="cargo"></g><g id="fx"></g></g>`;
    if(phase==='drop'&&hit)carry();render(0);
  }
  function carry(){
    const index=items.indexOf(hit);if(index<0)return;
-   $('toys').children[index].setAttribute('visibility','hidden');
+   $('toys').children[index].setAttribute('visibility','hidden');$('pads').children[index].setAttribute('opacity','0');
    $('cargo').innerHTML=`<use href="#pet${hit.i}"/>`;
  }
  function burst(x,y){
     if(reduced)return;
     for(let i=0;i<32;i++){
       const n=document.createElementNS('http://www.w3.org/2000/svg','rect');n.setAttribute('width',6+Math.random()*9);n.setAttribute('height',12+Math.random()*10);n.setAttribute('rx',3);
-      n.setAttribute('fill',['#fff5b0','#62fffd','#ff99c6','#ffe743','#f2dfff'][i%5]);$('fx').append(n);
+      n.setAttribute('fill',['#111215','#fff','#e63246','#ffbd00','#f44a58'][i%5]);$('fx').append(n);
       fx.push({n,x,y,vx:Math.random()*700-350,vy:-Math.random()*410-80,t:0});
     }
  }
@@ -47,8 +50,8 @@ export function machine(onChange,onBack,onRepeat){
  }
  function render(dt){
    const idle=phase==='idle',moving=phase==='drop';
-   const x=idle&&!reduced?.31*Math.sin(t*.56):pos.x,z=idle?0:pos.z;
-   const [mx,my]=place(x,z),s=size(z),top=H*.221+z*13*scale,bot=my-s*65;
+   const x=idle&&!reduced?.102*Math.sin(t*.64):pos.x,z=idle?0:pos.z;
+   const [mx,my]=place(x,z),s=size(z),top=Math.max(H*.21,H*.32-98*scale)+z*10*scale,bot=my-s*97;
    let cx=mx,cy=top,grip=0,k=1,roll=idle&&!reduced?Math.sin(t*1.1)*3:0;
    if(moving){
      const u=cool;
@@ -60,26 +63,42 @@ export function machine(onChange,onBack,onRepeat){
    set($('crane'),'translate('+cx+' '+H*.035+') scale('+s+')');
    for(let i=1;i<=3;i++)$('cable'+i).setAttribute('d',path);
    set($('hook'),'translate(0 '+v+') rotate('+roll+')');
-   set($('armR'),'rotate('+grip*22+')');set($('armL'),'rotate('+grip*22+')');
+   set($('armR'),'rotate('+grip*9+')');set($('armL'),'rotate('+grip*9+')');
    if(hit&&moving){
      let [hx,hy]=place(hit.x,hit.z),g=ease((cool-.45)/.2);
-     set($('cargo'),'translate('+(hx+(cx-hx)*g)+' '+(hy+(cy+65*s-hy)*g)+') rotate('+(hit.tilt*(1-g)-roll)+') scale('+size(hit.z)*k+')');
+     set($('cargo'),'translate('+(hx+(cx-hx)*g)+' '+(hy+(cy+97*s-hy)*g)+') rotate('+(hit.tilt*(1-g)-roll)+') scale('+size(hit.z)*k+')');
    }
    $('aim').style.display=phase==='aim'||idle?'':'none';
    if(!moving){
-     const color=nearest(items,x,z)&&!idle?'#60ffed':'#fff476';
+     const over=nearest(items,x,z),color=over&&!idle?'#048855':'#e63246';
+     
+     $('ray').setAttribute('stroke',color);
      $('ray').setAttribute('d','M'+mx+' '+(cy+111*s)+'V'+(my-123*s));$('ray').style.strokeDashoffset=-t*35;
      set($('target'),'translate('+mx+' '+my+') scale('+s+')');$('ring').setAttribute('stroke',color);$('cursor').setAttribute('fill',color);
-     if(idle)$('ring').setAttribute('stroke-dasharray','20 15');else $('ring').removeAttribute('stroke-dasharray');
+     $('aim').style.opacity=idle?0:1;
+     const focus=(!idle&&over)?over.i:-1;
+     if(stage.dataset.focus!==String(focus)){
+        stage.dataset.focus=String(focus);
+        names.forEach((_,i)=>$('token'+i).classList.toggle('focused',i===focus));
+     }
+   }
+   const zoom=(!reduced&&moving&&hit) ? .055*(ease((cool-.18)/.42)-ease((cool-.94)/.42)):0;
+   if(zoom||stage.style.transform){
+     stage.style.transformOrigin=mx/10+'% '+(my/H*100)+'%';
+     stage.style.transform=zoom?'scale('+(1+zoom)+')':'';
    }
    updateFx(dt);
  }
- function flash(msg){lastScore=msg;value('bonus',msg);$('bonus').hidden=false;notice=1.2}
+ function flash(msg){lastScore=msg;value('bonus',msg);
+   if(hit)$('bonus').insertAdjacentHTML('afterbegin',toy(hit.i));
+   $('bonus').hidden=false;notice=1.2}
  function collect(){
    if(won)return;won=true;
    if(hit){
-     const n=scoring(points[hit.i],streak);score+=n;streak++;catches++;caught.push(hit.i);album.add(hit.i);save('toys',[...album]);
+     const n=scoring(points[hit.i],streak);score+=n;streak++;catches++;caught.push(hit.i);album.add(hit.i);save('mp-toys',[...album]);
      if(score>best){best=score;save('best',score)}
+     const token=$('token'+hit.i);
+     if(!reduced)token.animate([{transform:'scale(1)'},{transform:'scale(1.13)',background:'#ffe4e6'},{transform:'scale(1)'}],{duration:570,easing:'ease-out'});
      flash(names[hit.i]+'  +'+n+(n>points[hit.i]?'  ×'+n/points[hit.i]:''));chord([524,660,784,1048]);burst(145,H*.33);setStats();
    }else{streak=0;flash('Мимо!');chord([250,155])}
    onChange();
@@ -90,7 +109,7 @@ export function machine(onChange,onBack,onRepeat){
  function summary(){
     const end=phase==='result',isLocal=owner==='local';
     $('summary').hidden=false;
-    $('summary').innerHTML=`<div class="result">${toy(caught.at(-1)??0)}<h2>${end?'Раунд окончен':'Пауза'}</h2><strong>${score}</strong><span>${end?'Игрушек поймано: '+catches:'Осталось '+Math.ceil(left)+' с'}</span>
+    $('summary').innerHTML=`<div class="result">${toy(caught.at(-1)??2)}<h2>${end?'Раунд окончен':'Пауза'}</h2><strong>${score}</strong><span>${end?'Поймано игрушек: '+catches:'Осталось '+Math.ceil(left)+' с'}</span>
     ${end&&!isLocal?'<span>Продолжи на телефоне</span>':'<button id="resume" class="primary">'+icon('play')+(end?'Ещё раз':'Продолжить')+'</button>'}
     <button class="text" id="home">${end?'К автомату':'Завершить раунд'}</button></div>`;
     if($('resume'))$('resume').onclick=()=>end?onRepeat():pause();$('home').onclick=()=>onBack();
@@ -98,7 +117,7 @@ export function machine(onChange,onBack,onRepeat){
  function pause(){if(!['aim','drop'].includes(phase))return;paused=!paused;if(paused){$('bonus').hidden=true;summary();}else $('summary').hidden=true;onChange()}
  function reset(mode){
    phase=mode==='none'?'idle':'aim';owner=mode;left=duration;streak=score=catches=notice=0;hit=null;items=prizes();caught=[];paused=false;pos.x=pos.z=0;lastScore='';fx=[];lastTime=performance.now();
-   $('summary').hidden=$('bonus').hidden=true;setStats();paint();if(phase==='aim')chord([520,660,880]);onChange();
+   $('summary').hidden=$('bonus').hidden=true;setStats();paint();win.classList.toggle('active',phase==='aim');if(phase==='aim')chord([520,660,880]);onChange();
  }
  function grab(){
     if(phase!=='aim'||paused)return false;
@@ -121,7 +140,7 @@ export function machine(onChange,onBack,onRepeat){
             const fresh=restock(items,hit,catches);$('cargo').innerHTML='';
             if(fresh){
               const node=$('toys').children[items.indexOf(fresh)];
-              node.setAttribute('href','#pet'+fresh.i);node.removeAttribute('visibility');
+              $('pads').children[items.indexOf(fresh)].setAttribute('opacity','1');node.setAttribute('href','#pet'+fresh.i);node.removeAttribute('visibility');
               if(!reduced)node.animate([{opacity:0},{opacity:1}],{duration:280});
             }
          }
@@ -130,17 +149,19 @@ export function machine(onChange,onBack,onRepeat){
      }
      if(!left&&phase==='aim'){finish();return}
    }
-   if(phase!=='idle'||now-paintedAt>(reduced?500:40)){render(dt);paintedAt=now}
+   if((phase!=='idle'&&now-paintedAt>15)||now-paintedAt>(reduced?500:40)){render(dt);paintedAt=now}
  }
  function aim(x,z){if(phase==='aim'&&!paused){pos.x=clamp(x);pos.z=clamp(z)}}
  function point(e){
     if(owner!=='local'||paused||phase!=='aim')return;
     const rect=stage.getBoundingClientRect(),x=(e.clientX-rect.x)/rect.width*1000,y=(e.clientY-rect.y)/rect.height*H;
     const p=items.filter(p=>!p.empty).map(p=>{let [a,b]=place(p.x,p.z);return {p,d:Math.hypot(a-x,b-y)}}).sort((a,b)=>a.d-b.d)[0];
-    if(p.d<85*size(p.p.z)){aim(p.p.x,p.p.z)}else{let z=clamp((y-place(0,0)[1])/Math.min(H*.138,139*scale));aim((x-500)/(399+z*12),z)}
+    if(p&&p.d<85*size(p.p.z)){aim(p.p.x,p.p.z)}else{let z=clamp((y-place(0,0)[1])/Math.min(H*.157,145*scale));aim((x-500)/(443+z*12),z)}
  }
  stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);point(e)};stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))point(e)};
- function status(){return {phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1)}}
+ function status(){
+   const focus=phase==='aim'?nearest(items,pos.x,pos.z):hit;
+   return {aimed:focus?.i??-1,phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1)}}
  new ResizeObserver(paint).observe(win);paint();setStats();
  return {aim,grab,pause,tick,pos,reset,status,get phase(){return phase},get paused(){return paused}};
 }
