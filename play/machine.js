@@ -1,6 +1,6 @@
 import {claw,points,names,roles,toy,ballBank} from './art.js?v=mp2';
 import {clamp,duration,ease,prizes,attempt,startZ,clampDepth,pointerPosition,scoring,restock} from './logic.js?v=aim3';
-import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=aim3';
+import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=net4';
 export function machine(onChange,onBack,onRepeat){
  const stage=$('stage'),win=$('win'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('mp-toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;

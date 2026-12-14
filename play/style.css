@@ -356,3 +356,10 @@ dialog .primary{font-size:20px}dialog::backdrop{background:#14171c7a;backdrop-fi
  #recapList button:first-child:nth-last-child(-n+5),#recapList button:first-child:nth-last-child(-n+5)~button{width:17%}
  #recap p{font-size:14px}
 }
+
+#netInfo{margin:1em auto;color:var(--muted);font-size:15px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+#netInfo:empty{display:none}
+#waiting{overflow-y:auto;gap:clamp(10px,2.4vh,24px)}
+#queue{font-size:clamp(15px,2.35vh,18px);line-height:1.35;text-wrap:balance}
+@media (max-height:680px) and (orientation:portrait){#waiting{padding:1em}#waiting #face{width:min(48%,22vh)}#waitText{font-size:1.55em}}
+@media (max-height:560px) and (orientation:landscape){#waiting{gap:1.6vmin}#queue{font-size:3.7vmin}}

@@ -1,7 +1,12 @@
 // Alternate transport for networks that block a direct data channel.
 // No retained messages or durable subscriptions. The six-digit code is for pairing only.
-import {id} from './link.js';
-const broker='wss://broker.emqx.io:8084/mqtt';
+import {id} from './link.js?v=net4';
+// Public demo brokers. The second endpoint uses the published demo login
+// https://www.shiftr.io/try/ . Never put a private credential in this file.
+const brokers=[
+ {name:'EMQX',url:'wss://broker.emqx.io:8084/mqtt'},
+ {name:'shiftr.io',url:'wss://public.cloud.shiftr.io:443/',options:{userName:'public',password:'public'}}
+];
 const utf=new TextEncoder(),read=new TextDecoder();
 const valid=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const digest=s=>crypto.subtle.digest('SHA-256',utf.encode(s));
@@ -23,7 +28,7 @@ async function codec(code){
   }
  };
 }
-function transport(code,sub,onLive,onPacket,onLoss){
+function transport(broker,code,sub,onLive,onPacket,onLoss){
  let active=true,live=false,client,errors=0,sent=Promise.resolve(),received=Promise.resolve();
  function dispose(){
   if(!active)return;
@@ -38,7 +43,7 @@ function transport(code,sub,onLive,onPacket,onLoss){
   const cryptoBox=await codec(code);
   if(!active)return;
   const topic=cryptoBox.base+sub;
-  client=new Paho.Client(broker,'pg'+id().slice(0,20));
+  client=new Paho.Client(broker.url,'pg'+id().slice(0,20));
   client.onConnectionLost=lost;
   client.onMessageArrived=m=>{
    if(!live||m.retained||m.destinationName!==topic||m.payloadBytes.length>2048)return;
@@ -56,7 +61,7 @@ function transport(code,sub,onLive,onPacket,onLoss){
     errors=0;
    }).catch(()=>{if(++errors>2)lost()});
   }
-  client.connect({timeout:8,mqttVersion:4,useSSL:true,cleanSession:true,keepAliveInterval:20,
+  client.connect({...broker.options,timeout:7,mqttVersion:4,useSSL:true,cleanSession:true,keepAliveInterval:20,
    onFailure:lost,onSuccess(){
     if(!active){try{client.disconnect()}catch{}return}
     client.subscribe(topic,{qos:0,timeout:6,onFailure:lost,onSuccess(){if(active){live=true;onLive(publish)}}});
@@ -77,23 +82,27 @@ function channel(session,write,done){
  };
  return c;
 }
-export function hostRelay(code,incoming,available){
+function listen(broker,code,incoming,available){
  let stop,retry,running=true,publish,tries=0;
  const users=new Map();
  function handle({session,link,msg}){
   if(!valid(session)||!valid(link)||!msg)return;
+  // A probe never adds a player to the screen or resets an existing turn.
+  if(msg.kind==='probe'){
+   publish('out/'+link,{msg:{kind:'available'}});return;
+  }
   let c=users.get(link);
   if(msg.kind==='hello'){
    if(!c){
     if(users.size>=26)return;
     c=channel(session,data=>publish('out/'+link,{msg:data}),()=>users.delete(link));
-    users.set(link,c);incoming(c);c.accept();
+    c.route=broker.name;users.set(link,c);incoming(c);c.accept();
    }else c.send({kind:'pong'});
   }else if(c&&c.metadata.session===session)c.receive(msg);
  }
  function reset(){stop?.();for(const c of [...users.values()])c.close()}
  function join(){
-  stop=transport(code,'in',fn=>{publish=fn;tries=0;available(true)},handle,()=>{
+  stop=transport(broker,code,'in',fn=>{publish=fn;tries=0;available(true)},handle,()=>{
    reset();available(false);
    if(running)retry=setTimeout(join,Math.min(30000,2000*2**tries++));
   });
@@ -101,14 +110,66 @@ export function hostRelay(code,incoming,available){
  join();
  return ()=>{running=false;clearTimeout(retry);reset()};
 }
-export function joinRelay(code,session){
- const link=id();
- let publish,repeat,stop;
- const c=channel(session,msg=>publish('in',{session,link,msg}),()=>{clearInterval(repeat);stop?.()});
- function hello(){publish('in',{session,link,msg:{kind:'hello'}})}
- stop=transport(code,'out/'+link,fn=>{publish=fn;hello();repeat=setInterval(hello,1500)},({msg})=>{
-   if(!msg)return;
-   clearInterval(repeat);c.accept();c.receive(msg);
- },()=>c.close());
+export function hostRelay(code,incoming,available){
+ const live=new Set(),pending=new Set(brokers);
+ let running=true;
+ const listeners=brokers.map(broker=>listen(broker,code,incoming,up=>{
+   if(!running)return;
+   pending.delete(broker);
+   if(up)live.add(broker);else live.delete(broker);
+   if(live.size||!pending.size)available(live.size>0,[...live].map(b=>b.name));
+ }));
+ return ()=>{running=false;for(const stop of listeners)stop()};
+}
+
+// A successful socket connection says nothing about reachability of the screen.
+// Only commit to a route after the screen has answered our random link ID.
+// Release every other subscription before sending a hello, so the player
+// occupies a single place even when both services respond at the same time.
+export function joinRelay(code,session,onReachable=()=>{},avoid=''){
+ const link=id(),routes=new Set();
+ let selected,stopped=false,prefer,legacy;
+ const c=channel(session,msg=>selected.send(msg),()=>{
+   stopped=true;clearTimeout(prefer);clearTimeout(legacy);
+   for(const r of routes)r.close();
+   routes.clear();
+ });
+ function select(r){
+   if(stopped||selected||!routes.has(r))return;
+   selected=r;c.route=r.broker.name;
+   for(const other of routes)if(other!==r){other.close();routes.delete(other)}
+   clearTimeout(prefer);clearTimeout(legacy);
+   r.ask();
+ }
+ for(const broker of brokers){
+   const r={broker,timer:0,close(){clearInterval(r.timer);r.stop?.()}};
+   routes.add(r);
+   r.stop=transport(broker,code,'out/'+link,fn=>{
+     if(!routes.has(r))return;
+     r.send=msg=>fn('in',{session,link,msg});
+     r.ask=()=>r.send({kind:selected===r?'hello':'probe'});
+     onReachable();
+     r.ask();r.timer=setInterval(r.ask,1550);
+     // Older screens on EMQX predate probe support.
+     if(broker.name==='EMQX')legacy=setTimeout(()=>select(r),5200);
+   },({msg})=>{
+     if(!msg||stopped||!routes.has(r))return;
+     if(msg.kind==='available'){
+       if(!selected){
+         if(broker.name===avoid)prefer??=setTimeout(()=>select(r),550);
+         else select(r);
+       }
+       return;
+     }
+     if(selected!==r)return;
+     // A heartbeat alone does not confirm the room or reset a join timeout.
+     if(!c.open&&!['state','queue','full','end'].includes(msg.kind))return;
+     clearInterval(r.timer);c.accept();c.receive(msg);
+   },()=>{
+     if(stopped||!routes.delete(r))return;
+     r.close();
+     if(selected===r||!routes.size)c.close();
+   });
+ }
  return c;
 }

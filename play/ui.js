@@ -31,11 +31,11 @@ const pad=`<section class="pad" id="pad" hidden><div class="padtop"><b id="padTi
 <div id="targetInfo" class="targetInfo" aria-live="polite"></div><div class="stickarea"><div class="stick" id="stick" aria-label="Джойстик" role="group">${[0,90,180,270].map(a=>`<i style="transform:rotate(${a}deg)"></i>`).join('')}<div id="nub"></div></div></div>
 <div class="firezone"><button class="primary" id="fire">${icon('claw')}<span>Хватай!</span></button><div id="tip">Стрелки для движения, пробел для захвата</div></div></section>`;
 const help=`<dialog id="guide"><div>${button('closeGuide','close','Закрыть')}<h2>Как играть</h2><ol>
-<li>Отсканируй QR-код камерой телефона и нажми «Начать». Можно играть и на одном устройстве.</li>
+<li>Отсканируй QR-код или открой пульт и введи шесть цифр с игрового экрана. Нажми «Начать».</li>
 <li>Наведи красную точку на центр игрушки. Используй джойстик или стрелки. На игровом экране можно целиться пальцем или мышью.</li>
 <li>Жми «Хватай!» или пробел. Если зацепишь край, игрушка выскользнет. У золотой зачётки зона захвата меньше.</li>
 <li>За 45 секунд собери как можно больше игрушек. Третий и четвёртый захваты подряд дают ×2, с пятого — ×3. Промах обнуляет серию.</li>
-<li>После раунда открой «Мои профессии». У каждой игрушки есть задача и ссылка на программу Московского Политеха.</li></ol><a class="wifi" id="lanpack" href="./PolyGrab-WiFi.zip" download>Скачать игру для локальной сети</a><button class="primary" id="guideOk">Всё понятно</button></div></dialog>`;
+<li>После раунда открой «Мои профессии». У каждой игрушки есть задача и ссылка на программу Московского Политеха.</li></ol><p id="netInfo" role="status"></p><a class="wifi" id="padLink" href="./play/pad.html" target="_blank" rel="noopener">Открыть пульт по коду</a><a class="wifi" id="portable" href="./play/PolyGrab.html" download="PolyGrab.html">Скачать игру одним файлом</a><a class="wifi" id="lanpack" href="./PolyGrab-WiFi.zip" download>Скачать игру для локальной сети</a><button class="primary" id="guideOk">Всё понятно</button></div></dialog>`;
 export function makeUI(remote){
  $('game').innerHTML=defs+`<div class="shell ${remote?'remote':''}">
  <header>${logo}${stats}<nav>${remote?'':button('albums','bag','Профессии Политеха')}${button('help','help','Как играть')}${button('sound','on','Звук')}${button('full','full','На весь экран')}</nav></header>
@@ -62,7 +62,7 @@ export function makeUI(remote){
  </div>
  <div class="toast" id="toast" role="status" hidden></div>
  ${help}
- <dialog id="joinDialog"><form id="form">${button('cancel','close','Закрыть')}<h2>Стать пультом</h2><p>Введи код с игрового экрана</p><input type="text" inputmode="numeric" id="number" placeholder="000 000" autocomplete="off" maxlength="7" required aria-label="Номер комнаты"><button class="primary" id="connect">Подключиться</button></form></dialog>
+ <dialog id="joinDialog"><form id="form">${button('cancel','close','Закрыть')}<h2>Стать пультом</h2><p>Введи код с игрового экрана</p><input type="text" inputmode="numeric" id="number" placeholder="000 000" autocomplete="off" maxlength="12" required aria-label="Номер комнаты"><button class="primary" id="connect">Подключиться</button></form></dialog>
  <dialog id="collection" aria-labelledby="galleryTitle"><div>
  <div class="topline"><div><h2 id="galleryTitle">Профессии Политеха</h2><p id="count"></p></div>${button('closeAlbum','close','Закрыть')}</div>
  <div class="feature"><div id="heroToy"></div><div class="story"><small id="field"></small><h3 id="heroName" tabindex="-1"></h3><p id="detail"></p></div></div>
@@ -78,7 +78,7 @@ export function makeUI(remote){
   <div id="careerQR" aria-hidden="true"></div>
  </a>
  <div class="filters"><button id="allRoles"></button><button id="roundRoles" hidden></button></div>
- <div class="grid">${names.map((n,i)=>`<button id="item${i}" aria-label="${n}" title="${roles[i]}">${toy(i)}<strong>${n}</strong><i>${icon('check')}</i></button>`).join('')}</div>
+ <div class="grid">${names.map((n,i)=>`<button id="item${i}" aria-label="${n}" title="${roles[i]}">${toy(i).replace('<img ','<img loading="lazy" ')}<strong>${n}</strong><i>${icon('check')}</i></button>`).join('')}</div>
  </div></dialog>`;
 }
 // The controller shows completed attempts only. Never signal a possible hit.
@@ -117,7 +117,9 @@ export function beep(freq,duration=.11,delay=0,volume=.07){
  const o=context.createOscillator(),gain=context.createGain(),t=context.currentTime+delay;o.type='sine';o.frequency.value=freq;gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(volume,t+.012);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(gain);gain.connect(context.destination);o.start(t);o.stop(t+duration+.01);
 }
 export function chord(notes){notes.forEach((f,i)=>beep(f,.22,i*.093))}
-export function common(){
+export function common(join){
+ if(!join||location.protocol==='file:')$('padLink').hidden=$('portable').hidden=true;
+ if(location.protocol==='file:')$('lanpack').hidden=true;
  if(location.protocol==='http:'&&location.hostname!=='127.0.0.1')$('lanpack').hidden=true;
  $('sound').innerHTML=icon(sound?'on':'off');
  document.addEventListener('pointerdown',initSound,{passive:true});document.addEventListener('keydown',initSound);
@@ -129,7 +131,7 @@ export function common(){
  }
  connectGallery();
  $('guideOk').onclick=()=>$('guide').close();
- $('form').onsubmit=e=>{e.preventDefault();const n=$('number').value.replace(/\s/g,'');if(/^\d{6}$/.test(n))location.href='?pad='+n;else{$('number').setCustomValidity('Нужны шесть цифр');$('number').reportValidity()}};
+ $('form').onsubmit=e=>{e.preventDefault();const n=$('number').value.replace(/\s/g,'');if(/^\d{6}$/.test(n)){if(join)join(n);else location.href='?pad='+n}else{$('number').setCustomValidity('Нужны шесть цифр');$('number').reportValidity()}};
  $('number').oninput=()=>$('number').setCustomValidity('');
  if(document.fullscreenEnabled){$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Полный экран недоступен')}};document.onfullscreenchange=()=>$('full').innerHTML=icon(document.fullscreenElement?'mini':'full')}else $('full').hidden=true;
 }

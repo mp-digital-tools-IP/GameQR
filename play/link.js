@@ -4,7 +4,12 @@ export const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.t
 export const newCode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
 export const address=code=>'polygrab-mp-v2-'+code;
 export function padUrl(page,code){
- const url=new URL('./',page);url.searchParams.set('pad',code);url.searchParams.set('v','aim3');return url.href;
+ const root=new URL('./',page);
+ if(root.protocol==='file:'||/\/play\/PolyGrab\.html$/.test(new URL(page).pathname)){
+   return 'https://mp-digital-tools-ip.github.io/GameQR/play/pad.html#'+code;
+ }
+ const url=new URL('play/pad.html',root);
+ url.hash=code;return url.href;
 }
 export function validInput(msg,turn,prev){
  return !!msg && msg.kind==='control' && msg.turn===turn &&

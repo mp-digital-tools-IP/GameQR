@@ -1,11 +1,20 @@
-import {hostRelay,joinRelay} from './relay.js';
-import {makeUI,drawQR,roundInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=aim3';
-import {machine} from './machine.js?v=aim3';
+import {hostRelay,joinRelay} from './relay.js?v=net4';
+import {makeUI,drawQR,roundInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=net4';
+import {machine} from './machine.js?v=net4';
 import {advance,clamp,duration,startZ} from './logic.js?v=aim3';
-import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js?v=aim3';
-const number=new URLSearchParams(location.search).get('pad'),phone=/^\d{6}$/.test(number||'');
-
-makeUI(phone);common();
+import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js?v=net4';
+const params=new URLSearchParams(location.search);
+const number=/^#\d{6}$/.test(location.hash)?location.hash.slice(1):params.get('pad'),phone=/^\d{6}$/.test(number||'');
+const portable=location.protocol==='file:'||document.documentElement.hasAttribute('data-portable');
+const gameURL=portable?location.href.split('#')[0]:new URL('./',document.baseURI).href;
+const entry=portable?gameURL:new URL('play/pad.html',document.baseURI).href;
+makeUI(phone);common(code=>{
+ if(portable){
+   if(location.hash==='#'+code)location.reload();else location.hash=code;
+ }else location.href=padUrl(location.href,code);
+});
+if(portable)$('padLink').hidden=$('lanpack').hidden=$('portable').hidden=true;
+window.addEventListener('hashchange',()=>{if(phone||/^#\d{6}$/.test(location.hash))location.reload()});
 const vel={x:0,z:0};let last=performance.now(),wake;
 function drive(x,z){vel.x=x;vel.z=z}
 function stop(){drive(0,0)}
@@ -30,7 +39,7 @@ function display(){
    const headline=idle?'Играй с телефона':!current.conn?'Пульт отключён':ready?'Пульт подключён':game.phase==='result'?'Итоги раунда':game.paused?'Пауза':'Игра идёт';
    value('invite',headline);
    const line=idle?'Наведи камеру на QR-код':!current.conn?'Ждём повторного подключения':ready?'Нажми «Начать» на телефоне':'Сканируй QR для следующего хода';
-   value('tagline',online?line:status==='connecting'?'Создаём комнату…':'Не удалось подключиться к сети');
+   value('tagline',online?line:status==='connecting'?'Создаём комнату…':'Нет связи. Открой «Как играть»');
    const label=current?'Отключить пульт':'Играть здесь';
    if($('local').textContent.trim()!==label)$('local').innerHTML=icon(current?'close':'pad')+' '+label;
    value('support',current?'В очереди: '+count:touch?'Управляй касанием':'Клавиатура или сенсорный экран');
@@ -119,21 +128,26 @@ function display(){
  }
  function connect(){
    closePeer?.();closeRelay?.();online=false;status='connecting';ticket();
-   let direct=false,relay=false,failed=0;
+   let direct=false,relay=false,failed=0,services=[];
    function update(){
      online=direct||relay;
+     value('netInfo',online?'Экран на связи · '+[...(direct?['PeerJS']:[]),...services].join(' · '):'Проверяем связь с пультом…');
      if(online){
-       if(!url){url=padUrl(location.href,code);drawQR(url)}
+       if(!url){url=padUrl(portable?'https://mp-digital-tools-ip.github.io/GameQR/':location.href,code);drawQR(url)}
        value('code',code.slice(0,3)+' '+code.slice(3));
      }else if(failed===3){
-       status='offline';value('code','··· ···');url='';
+       status='offline';value('netInfo','Связи с сервером нет. Для общей сети Wi-Fi скачай игру на компьютер.');value('code','··· ···');url='';
        $('qr').innerHTML='<span class="retry">Повторить подключение</span>';
      }
      ticket();
    }
-   closeRelay=hostRelay(code,incoming,up=>{relay=up;if(!up)failed|=2;update()});
+   closeRelay=hostRelay(code,incoming,(up,names)=>{services=names;relay=up;if(!up)failed|=2;update()});
    closePeer=openPeer(address(code),()=>{direct=true;update()},incoming,reason=>{
-     if(reason==='busy'){code=newCode();url='';connect();return}
+     if(reason==='busy'){
+       // A late PeerJS response must not invalidate an active relay game.
+       if(current||queue.length){direct=false;failed|=1;update();return}
+       code=newCode();url='';connect();return
+     }
      direct=false;failed|=1;update();
    });
  }
@@ -179,7 +193,17 @@ function display(){
  ticket();connect();
 }
 function pad(){
- const session=id();let useRelay=false;
+ const session=id();
+ let useRelay=false,joined=false,everJoined=false,reachable=false,avoid='',directSince=Date.now(),retryAt=0,redialled=false;
+
+ function progress(){
+   if(ended||joined)return;
+   if(navigator.onLine===false){screen(false,'Нет сети','Комната '+number+' · Ждём интернет');return}
+   const stage=Date.now()-firstTry>6700?2:useRelay?1:0;
+   const line=stage===2?'Сверь код с игровым экраном':stage===1?'Проверяем запасные каналы…':'Ищем игровой экран…';
+   screen(false,everJoined?'Возвращаем связь…':'Подключаемся…','Комната '+number+'\n'+line);
+   value('netInfo',reachable?'Сеть доступна. Ждём ответ от экрана.':'Ищем доступный канал связи…');
+ }
  let conn=null,peer=null,closePeer=null,ended=false,ready=false,phase='',paused=false,seq=0,lastSeq=-1,oldScore=0,stamp=0,locked=false,timeout=null,seen=0,firstTry=0;
  const input={x:0,z:startZ,turn:'',start:false,fire:0,pause:0};
  function emit(){return send(conn,{...input,kind:'control',seq:++seq})}
@@ -190,18 +214,30 @@ function pad(){
  function finish(title,sub){
     if(ended)return;
     ended=true;ready=false;stop();clearTimeout(timeout);closePeer?.();conn?.close();
-    if(phase!=='result')screen(false,title,sub,'Повторить');
+    if(phase!=='result'){
+      screen(false,title,sub,'Повторить');
+      value('leave','Ввести другой код');
+      value('netInfo',sub);
+    }
  }
  function output(s){
    if(!s||ended)return;
+   if(!joined&&!['queue','state','end','full'].includes(s.kind))return;
+   if(s.kind==='state'&&(!s.turn||!Number.isSafeInteger(s.seq)))return;
    seen=Date.now();
+   if(!joined){
+     joined=everJoined=true;
+     value('netInfo','Комната '+number+' · '+(conn.route||'WebRTC'));
+     if(conn.relay)closePeer?.();
+   }
    if(s.kind==='end'){finish('Ход завершён','Можно снова встать в очередь.');return}
    if(s.kind==='full'){finish('Очередь заполнена','Повтори попытку немного позже.');return}
    if(s.kind==='queue'){
+     ready=false;
      screen(false,'Ты в очереди','Место в очереди: '+s.place+'\nОставь эту страницу открытой.');
      return;
    }
-   if(s.kind!=='state'||!s.turn||!Number.isSafeInteger(s.seq))return;
+   if(s.kind!=='state')return;
    if(input.turn!==s.turn){lastSeq=-1;input.turn=s.turn;input.start=false;input.fire=input.pause=0;locked=false;input.x=0;input.z=startZ}
    if(s.seq<=lastSeq)return;
    lastSeq=s.seq;ready=true;
@@ -221,32 +257,52 @@ function pad(){
    if($('pause').dataset.paused!==String(paused)){$('pause').dataset.paused=paused;$('pause').innerHTML=icon(paused?'play':'pause');$('pause').ariaLabel=paused?'Продолжить':'Пауза'}
    value('tip',paused?'Нажми ▶, чтобы продолжить':phase==='drop'?'Идёт захват…':'Веди красную точку джойстиком');
  }
+ function release(){
+    const c=conn;conn=null;c?.close();
+ }
  function lost(c){
     if(ended||conn!==c)return;
-    conn=null;stop();if(!c?.relay)useRelay=true;c?.close();if(ready)firstTry=Date.now();ready=false;
-    if(phase==='result'){finish();return}
-    screen(false,'Возвращаем связь…','Оставь игровой экран открытым.');
+    const wasPlaying=joined;
+    if(wasPlaying){
+      firstTry=Date.now();redialled=false;avoid=c.route||'';
+      if(phase==='result'){finish();return}
+    }
+    joined=ready=false;stop();useRelay=true;
+    release();retryAt=Date.now()+(wasPlaying?0:650);
+    progress();
+    if(wasPlaying)dial();
  }
  function dial(){
-    if(ended||conn)return;
+    if(ended||conn||Date.now()<retryAt||navigator.onLine===false)return;
     if(!useRelay&&(!peer||peer.destroyed||peer.disconnected))return;
-    const c=useRelay?joinRelay(number,session):peer.connect(address(number),{metadata:{game:'grab2',session},serialization:'json',reliable:true});
-    if(!c)return;
+    let c;
+    try{
+      c=useRelay?joinRelay(number,session,()=>{reachable=true},avoid):peer.connect(address(number),{metadata:{game:'grab2',session},serialization:'json',reliable:true});
+    }catch{useRelay=true;return}
+    if(!c){useRelay=true;return}
     seen=Date.now();conn=c;
-    c.on('open',()=>{if(conn!==c||ended)return;seen=Date.now();send(c,{kind:'ping'});stayAwake();if(c.relay)closePeer?.()});
+    c.on('open',()=>{if(conn!==c||ended)return;seen=Date.now();send(c,{kind:'ping'});stayAwake()});
     c.on('data',m=>{if(conn===c)output(m)});
     c.on('error',()=>lost(c));c.on('close',()=>lost(c));
  }
  function restart(exit){
     const c=conn;ended=true;send(c,{kind:'leave'});$('begin').disabled=true;
-    setTimeout(()=>{closePeer?.();if(exit)location.href='./';else location.reload()},150);
+    setTimeout(()=>{
+      closePeer?.();release();
+      if(exit)location.href=gameURL;else location.reload();
+    },150);
  }
  $('begin').onclick=()=>{
     if(ended||phase==='result'){restart(false);return}
     if(!ready||!conn?.open)return;
     input.start=true;emit();stayAwake();beep(690);value('begin','Запускаем…');
  };
- $('leave').onclick=()=>restart(true);
+ $('leave').onclick=()=>{
+   if(ended&&phase!=='result'){
+     if(portable)$('joinDialog').showModal();
+     else location.replace(entry);
+   }else restart(true);
+ };
  $('fire').onclick=()=>{
     if(paused||phase!=='aim'||locked||!conn?.open)return;
     locked=true;$('fire').disabled=true;input.fire++;emit();beep(350);navigator.vibrate?.(30);
@@ -263,26 +319,53 @@ function pad(){
     advance(input,vel,dt);
     if(ts-stamp>(conn.relay?85:24)){emit();stamp=ts}
  });
- screen(false,'Подключаемся…','Комната '+number);firstTry=Date.now();
- closePeer=openPeer('pg-pad-'+id(),p=>{peer=p;dial()},c=>c.close(),reason=>{
-   if(ended||conn?.open)return;
-   if(reason==='unsupported'||reason==='missing'||reason==='offline')fallback();
- });
- function fallback(){
-    if(ended||conn?.open||useRelay)return;
-    useRelay=true;
-    const c=conn;conn=null;c?.close();dial();
+ function tryPeer(){
+   closePeer?.();peer=null;directSince=Date.now();useRelay=false;
+   closePeer=openPeer('pg-pad-'+id(),p=>{peer=p;reachable=true;dial()},c=>c.close(),reason=>{
+     if(ended||joined||useRelay||conn?.open)return;
+     if(['unsupported','missing','offline','busy'].includes(reason))fallback();
+   });
  }
+ function fallback(){
+    if(ended||joined||useRelay)return;
+    useRelay=true;release();progress();dial();
+ }
+ function reconnect(){
+    if(ended)return;
+    if(joined&&Date.now()-seen<5400){send(conn,{kind:'ping'});return}
+    if(joined){lost(conn);return}
+    release();firstTry=Date.now();retryAt=0;redialled=false;
+    tryPeer();progress();
+ }
+ firstTry=Date.now();progress();tryPeer();
+ window.addEventListener('online',reconnect);
+ window.addEventListener('pageshow',e=>{if(e.persisted)reconnect()});
+ window.addEventListener('pagehide',e=>{
+   if(!e.persisted){ended=true;send(conn,{kind:'leave'});closePeer?.();release()}
+ });
+ let pingAt=0;
  setInterval(()=>{
    if(ended)return;
-   if(conn?.open){
-     if(Date.now()-seen>8500){lost(conn);return}
-     send(conn,{kind:'ping'});return;
+   const now=Date.now();
+   if(joined){
+     if(now-seen>6500){lost(conn);return}
+     if(now-pingAt>1150){
+       pingAt=now;
+       if(input.start&&phase==='idle')emit();else send(conn,{kind:'ping'});
+     }
+     return;
    }
-   if(Date.now()-firstTry>16000){finish('Нет соединения','Проверь код комнаты и доступ к интернету. Снова отсканируй QR-код с открытого экрана.');return}
-   if(!useRelay&&Date.now()-firstTry>3000)fallback();
-   if(conn&&Date.now()-seen>9500){const c=conn;conn=null;c.close()}
+   if(navigator.onLine===false){progress();return}
+   if(now-firstTry>21000){
+     const sub=reachable?'Проверь код '+number+' на экране. Если он верный, попробуй другую сеть или локальную версию игры.':'Нет связи с игровыми серверами. Смени сеть или запусти версию для общего Wi-Fi на компьютере.';
+     finish(reachable?'Экран не отвечает':'Нет соединения',sub);return;
+   }
+   if(!useRelay&&now-directSince>(redialled?5000:2250))fallback();
+   if(useRelay&&!redialled&&now-firstTry>9800){
+     redialled=true;avoid=conn?.route||avoid;release();retryAt=0;tryPeer();
+   }
    if(!conn)dial();
- },1200);
+   progress();
+ },400);
 }
 if(phone)pad();else display();
