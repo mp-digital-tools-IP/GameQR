@@ -1,18 +1,21 @@
-import {hostRelay,joinRelay} from './relay.js?v=net4';
-import {makeUI,drawQR,roundInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=net4';
-import {machine} from './machine.js?v=net4';
+import {hostRelay,joinRelay} from './relay.js?v=net5';
+import {makeUI,drawQR,roundInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=net5';
+import {machine} from './machine.js?v=net5';
 import {advance,clamp,duration,startZ} from './logic.js?v=aim3';
-import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js?v=net4';
+import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js?v=net5';
 const params=new URLSearchParams(location.search);
-const number=/^#\d{6}$/.test(location.hash)?location.hash.slice(1):params.get('pad'),phone=/^\d{6}$/.test(number||'');
+// The explicit HTTPS link also works on networks without any WebSocket route.
+const viaHTTPS=params.get('via')==='https',routes=viaHTTPS?[{name:'HTTPS',http:true}]:undefined;
+const number=window.polyGrabCode||(/^#\d{6}$/.test(location.hash)?location.hash.slice(1):params.get('pad')),phone=/^\d{6}$/.test(number||'');
 const portable=location.protocol==='file:'||document.documentElement.hasAttribute('data-portable');
 const gameURL=portable?location.href.split('#')[0]:new URL('./',document.baseURI).href;
-const entry=portable?gameURL:new URL('play/pad.html',document.baseURI).href;
+const entry=portable?gameURL:new URL('play/pad.html?v=net5'+(viaHTTPS?'&via=https':''),document.baseURI).href;
 makeUI(phone);common(code=>{
  if(portable){
    if(location.hash==='#'+code)location.reload();else location.hash=code;
  }else location.href=padUrl(location.href,code);
 });
+if(!portable)$('padLink').href=entry;
 if(portable)$('padLink').hidden=$('lanpack').hidden=$('portable').hidden=true;
 window.addEventListener('hashchange',()=>{if(phone||/^#\d{6}$/.test(location.hash))location.reload()});
 const vel={x:0,z:0};let last=performance.now(),wake;
@@ -84,7 +87,7 @@ function display(){
    if(!p||!queue.includes(p))return;
    queue=queue.filter(q=>q!==p);
    const c=p.conn;p.conn=null;send(c,{kind:'end'});
-   if(c)setTimeout(()=>c.close(),350);
+   if(c)setTimeout(()=>c.close(),c.route==='HTTPS'?1650:350);
    if(p===current){current=null;local=false;finished=0;stop();game.reset('none')}
    next();
  }
@@ -141,7 +144,8 @@ function display(){
      }
      ticket();
    }
-   closeRelay=hostRelay(code,incoming,(up,names)=>{services=names;relay=up;if(!up)failed|=2;update()});
+   closeRelay=hostRelay(code,incoming,(up,names)=>{services=names;relay=up;if(!up)failed|=2;update()},routes);
+   if(viaHTTPS){failed|=1;return}
    closePeer=openPeer(address(code),()=>{direct=true;update()},incoming,reason=>{
      if(reason==='busy'){
        // A late PeerJS response must not invalidate an active relay game.
@@ -193,16 +197,16 @@ function display(){
  ticket();connect();
 }
 function pad(){
- const session=id();
+ const session=id(),reached=new Set();
  let useRelay=false,joined=false,everJoined=false,reachable=false,avoid='',directSince=Date.now(),retryAt=0,redialled=false;
 
  function progress(){
    if(ended||joined)return;
    if(navigator.onLine===false){screen(false,'Нет сети','Комната '+number+' · Ждём интернет');return}
    const stage=Date.now()-firstTry>6700?2:useRelay?1:0;
-   const line=stage===2?'Сверь код с игровым экраном':stage===1?'Проверяем запасные каналы…':'Ищем игровой экран…';
+   const line=stage===2?'Сверь код и оставь экран открытым':stage===1?(viaHTTPS?'Подключаемся через HTTPS…':'Проверяем запасные каналы…'):'Ищем игровой экран…';
    screen(false,everJoined?'Возвращаем связь…':'Подключаемся…','Комната '+number+'\n'+line);
-   value('netInfo',reachable?'Сеть доступна. Ждём ответ от экрана.':'Ищем доступный канал связи…');
+   value('netInfo',reached.size?'Доступно · '+[...reached].join(' · '):'Проверяем связь с игровым экраном…');
  }
  let conn=null,peer=null,closePeer=null,ended=false,ready=false,phase='',paused=false,seq=0,lastSeq=-1,oldScore=0,stamp=0,locked=false,timeout=null,seen=0,firstTry=0;
  const input={x:0,z:startZ,turn:'',start:false,fire:0,pause:0};
@@ -217,7 +221,7 @@ function pad(){
     if(phase!=='result'){
       screen(false,title,sub,'Повторить');
       value('leave','Ввести другой код');
-      value('netInfo',sub);
+      value('netInfo','Пульт 5 · '+(reached.size?[...reached].join(' · '):'нет доступных каналов'));
     }
  }
  function output(s){
@@ -277,7 +281,7 @@ function pad(){
     if(!useRelay&&(!peer||peer.destroyed||peer.disconnected))return;
     let c;
     try{
-      c=useRelay?joinRelay(number,session,()=>{reachable=true},avoid):peer.connect(address(number),{metadata:{game:'grab2',session},serialization:'json',reliable:true});
+      c=useRelay?joinRelay(number,session,name=>{reachable=true;reached.add(name)},avoid,routes):peer.connect(address(number),{metadata:{game:'grab2',session},serialization:'json',reliable:true});
     }catch{useRelay=true;return}
     if(!c){useRelay=true;return}
     seen=Date.now();conn=c;
@@ -290,7 +294,7 @@ function pad(){
     setTimeout(()=>{
       closePeer?.();release();
       if(exit)location.href=gameURL;else location.reload();
-    },150);
+    },c?.route==='HTTPS'?1000:150);
  }
  $('begin').onclick=()=>{
     if(ended||phase==='result'){restart(false);return}
@@ -317,11 +321,12 @@ function pad(){
  onFrame((ts,dt)=>{
     if(phase!=='aim'||paused||locked||ended||!conn?.open||(!vel.x&&!vel.z))return;
     advance(input,vel,dt);
-    if(ts-stamp>(conn.relay?85:24)){emit();stamp=ts}
+    if(ts-stamp>(conn.route==='HTTPS'?145:conn.relay?85:24)){emit();stamp=ts}
  });
  function tryPeer(){
-   closePeer?.();peer=null;directSince=Date.now();useRelay=false;
-   closePeer=openPeer('pg-pad-'+id(),p=>{peer=p;reachable=true;dial()},c=>c.close(),reason=>{
+   closePeer?.();peer=null;directSince=Date.now();useRelay=viaHTTPS;
+   if(viaHTTPS){dial();return}
+   closePeer=openPeer('pg-pad-'+id(),p=>{peer=p;reached.add('PeerJS');reachable=true;dial()},c=>c.close(),reason=>{
      if(ended||joined||useRelay||conn?.open)return;
      if(['unsupported','missing','offline','busy'].includes(reason))fallback();
    });
@@ -357,11 +362,11 @@ function pad(){
    }
    if(navigator.onLine===false){progress();return}
    if(now-firstTry>21000){
-     const sub=reachable?'Проверь код '+number+' на экране. Если он верный, попробуй другую сеть или локальную версию игры.':'Нет связи с игровыми серверами. Смени сеть или запусти версию для общего Wi-Fi на компьютере.';
+     const sub=reachable?'Открой игру на первом устройстве и сверь код '+number+'. Каналы связи в разделе «Как играть».':'Нет связи с игровыми серверами. Смени сеть или запусти версию для общего Wi-Fi на компьютере.';
      finish(reachable?'Экран не отвечает':'Нет соединения',sub);return;
    }
-   if(!useRelay&&now-directSince>(redialled?5000:2250))fallback();
-   if(useRelay&&!redialled&&now-firstTry>9800){
+   if(!useRelay&&now-directSince>(redialled?3300:1550))fallback();
+   if(useRelay&&!redialled&&now-firstTry>11200){
      redialled=true;avoid=conn?.route||avoid;release();retryAt=0;tryPeer();
    }
    if(!conn)dial();

@@ -22,7 +22,7 @@ for font in ['latin', 'cyrillic']:
     css = css.replace('./' + font + '.woff2', data(src/(font + '.woff2'), 'font/woff2'))
 with tempfile.TemporaryDirectory() as temp:
     folder = Path(temp)
-    for name in ['ui', 'art', 'logic', 'machine', 'qr', 'careers', 'link', 'relay', 'main']:
+    for name in ['ui', 'art', 'logic', 'machine', 'qr', 'careers', 'link', 'post', 'relay', 'main']:
         code = (src/(name + '.js')).read_text(encoding='utf-8')
         code = re.sub(r"from '(\./\w+)\.js[^']*'", r"from '\1.js'", code)
         if name == 'art':
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp:
             code = code.replace(needle, 'const images=' + json.dumps(images) +
                                 ";\nexport const asset=name=>images[name.split('?')[0]];")
         (folder/(name + '.js')).write_text(code, encoding='utf-8')
-    subprocess.run(['esbuild', 'main.js', '--bundle', '--target=safari15,chrome96',
+    subprocess.run(['esbuild', 'main.js', '--bundle', '--target=es2018',
                     '--outfile=game.js', '--format=iife', '--minify'], check=True, cwd=folder)
     parts = [(src/f).read_text(encoding='utf-8') for f in ('paho-mqtt-min.js', 'peerjs.min.js')]
     parts.append((folder/'game.js').read_text(encoding='utf-8'))

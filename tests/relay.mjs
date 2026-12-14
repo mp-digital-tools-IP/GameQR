@@ -3,14 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {id,newCode,padUrl} from '../play/link.js';
-import {hostRelay,joinRelay} from '../play/relay.js';
+import {hostRelay,joinRelay,mqttBrokers} from '../play/relay.js';
 
 test('QR uses a stable gamepad page and a fragment for pairing',()=>{
   const base='https://mp-digital-tools-ip.github.io/GameQR/';
   for(const s of [base,base+'?v=net4#professions',base+'index.html','file:///game/PolyGrab.html',base+'play/PolyGrab.html']){
     const url=new URL(padUrl(s,'563281'));
-    assert.equal(url.href,base+'play/pad.html#563281');
-    assert.equal(url.search,'');
+    assert.equal(url.href,base+'play/pad.html?v=net5#563281');
+    assert.ok(!url.search.includes('563281'));
   }
   for(let i=0;i<100;i++)assert.match(newCode(),/^[1-9]\d{5}$/);
 });
@@ -43,10 +43,10 @@ function simulation(t,{block=[],silent=[]}={}){
     users.push(conn);
     conn.on('open',()=>conn.send({kind:'state',seq:7,turn:'demo'}));
     conn.on('data',msg=>conn.send({kind:'reply',msg}));
-  },(up,names)=>{active=names;events.push(up)});
+  },(up,names)=>{active=names;events.push(up)},mqttBrokers);
   const pads=[];
   const join=(session=id(),avoid='',room=code)=>{
-    const p=joinRelay(room,session,()=>{},avoid);
+    const p=joinRelay(room,session,()=>{},avoid,mqttBrokers);
     const messages=[];p.on('data',msg=>messages.push(msg));
     pads.push(p);return {p,messages};
   };

@@ -1,12 +1,14 @@
 // Alternate transport for networks that block a direct data channel.
 // No retained messages or durable subscriptions. The six-digit code is for pairing only.
-import {id} from './link.js?v=net4';
+import {postTransport} from './post.js?v=net5';
+import {id} from './link.js?v=net5';
 // Public demo brokers. The second endpoint uses the published demo login
 // https://www.shiftr.io/try/ . Never put a private credential in this file.
-const brokers=[
+export const mqttBrokers=[
  {name:'EMQX',url:'wss://broker.emqx.io:8084/mqtt'},
  {name:'shiftr.io',url:'wss://public.cloud.shiftr.io:443/',options:{userName:'public',password:'public'}}
 ];
+const brokers=[...mqttBrokers,{name:'HTTPS',http:true}];
 const utf=new TextEncoder(),read=new TextDecoder();
 const valid=s=>typeof s==='string'&&/^[a-f0-9]{32}$/.test(s);
 const digest=s=>crypto.subtle.digest('SHA-256',utf.encode(s));
@@ -29,6 +31,13 @@ async function codec(code){
  };
 }
 function transport(broker,code,sub,onLive,onPacket,onLoss){
+ if(broker.http){
+   let disposed=false,stop;
+   codec(code).then(box=>{
+     if(!disposed)stop=postTransport(box,sub,onLive,onPacket,onLoss);
+   }).catch(()=>{if(!disposed)onLoss()});
+   return ()=>{disposed=true;stop?.()};
+ }
  let active=true,live=false,client,errors=0,sent=Promise.resolve(),received=Promise.resolve();
  function dispose(){
   if(!active)return;
@@ -49,7 +58,7 @@ function transport(broker,code,sub,onLive,onPacket,onLoss){
    if(!live||m.retained||m.destinationName!==topic||m.payloadBytes.length>2048)return;
    received=received.then(async()=>{
     const data=await cryptoBox.parse(topic,m.payloadString);
-    if(live&&data&&Math.abs(Date.now()-data.at)<120000)onPacket(data);
+    if(live&&data)onPacket(data);
    }).catch(()=>{});
   };
   function publish(to,obj){
@@ -84,13 +93,16 @@ function channel(session,write,done){
 }
 function listen(broker,code,incoming,available){
  let stop,retry,running=true,publish,tries=0;
- const users=new Map();
- function handle({session,link,msg}){
+ const users=new Map();let epoch;
+ function handle({session,link,msg,proof,at}){
   if(!valid(session)||!valid(link)||!msg)return;
   // A probe never adds a player to the screen or resets an existing turn.
   if(msg.kind==='probe'){
-   publish('out/'+link,{msg:{kind:'available'}});return;
+   publish('out/'+link,{msg:{kind:'available',proof:epoch}});return;
   }
+  // A fresh screen nonce permits devices with different wall clocks.
+  // Old MQTT clients without a nonce still need a recent timestamp.
+  if(proof!==epoch&&(proof!==undefined||!Number.isFinite(at)||Math.abs(Date.now()-at)>=120000))return;
   let c=users.get(link);
   if(msg.kind==='hello'){
    if(!c){
@@ -102,6 +114,7 @@ function listen(broker,code,incoming,available){
  }
  function reset(){stop?.();for(const c of [...users.values()])c.close()}
  function join(){
+  epoch=id();
   stop=transport(broker,code,'in',fn=>{publish=fn;tries=0;available(true)},handle,()=>{
    reset();available(false);
    if(running)retry=setTimeout(join,Math.min(30000,2000*2**tries++));
@@ -110,10 +123,10 @@ function listen(broker,code,incoming,available){
  join();
  return ()=>{running=false;clearTimeout(retry);reset()};
 }
-export function hostRelay(code,incoming,available){
- const live=new Set(),pending=new Set(brokers);
+export function hostRelay(code,incoming,available,enabled=brokers){
+ const live=new Set(),pending=new Set(enabled);
  let running=true;
- const listeners=brokers.map(broker=>listen(broker,code,incoming,up=>{
+ const listeners=enabled.map(broker=>listen(broker,code,incoming,up=>{
    if(!running)return;
    pending.delete(broker);
    if(up)live.add(broker);else live.delete(broker);
@@ -126,7 +139,7 @@ export function hostRelay(code,incoming,available){
 // Only commit to a route after the screen has answered our random link ID.
 // Release every other subscription before sending a hello, so the player
 // occupies a single place even when both services respond at the same time.
-export function joinRelay(code,session,onReachable=()=>{},avoid=''){
+export function joinRelay(code,session,onReachable=()=>{},avoid='',enabled=brokers){
  const link=id(),routes=new Set();
  let selected,stopped=false,prefer,legacy;
  const c=channel(session,msg=>selected.send(msg),()=>{
@@ -141,20 +154,21 @@ export function joinRelay(code,session,onReachable=()=>{},avoid=''){
    clearTimeout(prefer);clearTimeout(legacy);
    r.ask();
  }
- for(const broker of brokers){
+ for(const broker of enabled){
    const r={broker,timer:0,close(){clearInterval(r.timer);r.stop?.()}};
    routes.add(r);
    r.stop=transport(broker,code,'out/'+link,fn=>{
      if(!routes.has(r))return;
-     r.send=msg=>fn('in',{session,link,msg});
+     r.send=msg=>fn('in',{session,link,msg,proof:r.proof});
      r.ask=()=>r.send({kind:selected===r?'hello':'probe'});
-     onReachable();
+     onReachable(broker.name);
      r.ask();r.timer=setInterval(r.ask,1550);
      // Older screens on EMQX predate probe support.
      if(broker.name==='EMQX')legacy=setTimeout(()=>select(r),5200);
    },({msg})=>{
      if(!msg||stopped||!routes.has(r))return;
      if(msg.kind==='available'){
+       if(valid(msg.proof))r.proof=msg.proof;
        if(!selected){
          if(broker.name===avoid)prefer??=setTimeout(()=>select(r),550);
          else select(r);

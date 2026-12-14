@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <base href="../">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f0f1f3">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="./favicon.svg">
+  <title>Пульт · Poly Grab</title>
+  <style>
+    body{margin:0;background:#f0f1f3}
+    .entry{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;min-height:100svh;box-sizing:border-box;padding:20px;font:500 17px/1.35 Rub,system-ui,sans-serif;color:#131418;text-align:center}
+    .entry form{box-sizing:border-box;max-width:408px;width:100%;padding:clamp(20px,5vh,38px) clamp(20px,6vw,32px) 25px;border:1px solid #dfe0e3;border-radius:26px;box-shadow:0px 5px 0px #dde0e5;background:#fff}
+    .entry .brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:clamp(15px,4vh,36px)}
+    .entry img{width:50%;max-width:155px;height:auto}
+    .entry strong{font:italic 950 18px/1 Rub,system-ui,sans-serif;text-align:left;letter-spacing:-.05em}
+    .entry strong span{display:block;color:#e63246}
+    .entry h1{font-size:clamp(26px,7vw,34px);line-height:1.04;letter-spacing:-.04em;margin:0 0 14px}
+    .entry label,.entry p{color:#535862;font-weight:450;margin:0;text-wrap:balance}
+    .entry input{box-sizing:border-box;font:700 clamp(28px,9vw,38px)/1.2 Rub,system-ui,sans-serif;width:100%;text-align:center;letter-spacing:.11em;border:2px solid #d2d6dc;background:#f6f7fa;color:#131418;border-radius:15px;margin:22px 0 14px;padding:.4em 0}
+    .entry input:focus{border-color:#17191c;outline:none}
+    .entry input::placeholder{color:#969ba6}
+    .entry button{box-sizing:border-box;width:100%;min-height:60px;background:#e5263c;box-shadow:0 4px #a50e22;border:0;border-radius:16px;font:650 21px Rub,system-ui,sans-serif;color:#fff;cursor:pointer}
+    .entry button:disabled{background:#5e636b;box-shadow:none}
+    .entry a{display:inline-block;font-size:15px;color:#434650;text-underline-offset:.23em;margin:24px 0 0}
+    .entry p:not(:empty){margin-top:16px;font-size:15px}
+    .entry [hidden]{display:none}
+  </style>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <main id="game">
+    <div class="entry">
+      <form id="pair">
+        <div class="brand"><img src="./play/polytech.png" alt="Московский Политех"><strong>POLY<span>GRAB</span></strong></div>
+        <h1>Пульт игры</h1>
+        <label for="room">Введи шесть цифр под QR-кодом на игровом экране</label>
+        <input id="room" type="text" inputmode="numeric" enterkeyhint="go" maxlength="12" placeholder="000 000" aria-label="Номер комнаты" autocomplete="off" required>
+        <button id="submit" type="submit" disabled>Загрузка…</button>
+        <p id="status" role="status"></p>
+        <a href="./?v=net5">Открыть игровой экран</a>
+        <noscript>Включи JavaScript для подключения.</noscript>
+      </form>
+    </div>
+  </main>
+  <script>
+    // The form stays usable if this browser disables either optional library.
+    (function(){
+      const btn=document.getElementById('submit');
+      window.padLoadTimer=setTimeout(function(){
+        if(!btn.isConnected||!btn.disabled)return;
+        document.getElementById('status').textContent='Файл пульта загрузился не полностью. Открой ссылку в Safari или Chrome.';
+        btn.disabled=false;btn.textContent='Обновить';
+        document.getElementById('pair').onsubmit=function(e){e.preventDefault();location.reload()};
+      },12000);
+    })();
+  </script>
+  <!--LIBRARIES-->
+  <script>
+    window.startPolyGrab=function(){
+      /*BUNDLE*/
+    };
+  </script>
+  <script>
+    (function(){
+      clearTimeout(window.padLoadTimer);
+      const form=document.getElementById('pair'),field=document.getElementById('room'),
+            btn=document.getElementById('submit'),info=document.getElementById('status');
+      const digits=()=>field.value.replace(/\s/g,'');
+      function format(){
+        const n=digits();
+        field.setCustomValidity('');
+        if(/^\d{6}$/.test(n))field.value=n.slice(0,3)+' '+n.slice(3);
+      }
+      function report(msg){
+        if(!form.isConnected){
+          const game=document.getElementById('game');
+          game.textContent='';game.appendChild(form.parentElement);
+        }
+        btn.disabled=field.disabled=false;btn.textContent='Обновить';
+        info.textContent=msg;
+        form.onsubmit=e=>{e.preventDefault();location.reload()};
+      }
+      function join(){
+        const code=digits();
+        if(!/^\d{6}$/.test(code)){
+          field.setCustomValidity('Введи шесть цифр с игрового экрана');field.reportValidity();return;
+        }
+        if(btn.disabled)return;
+        window.polyGrabCode=code;
+        // An in-app browser may deny history.replaceState. Pairing needs no history APIs.
+        try{const u=new URL(location.href);u.hash=code;history.replaceState(null,'',u.href)}catch(e){}
+        btn.disabled=field.disabled=true;btn.textContent='Подключаемся…';
+        try{
+          if(!window.crypto||!crypto.getRandomValues)return report('Пульт 5 · В этом браузере нет поддержки шифрования. Открой ссылку в Safari или Chrome.');
+          if(!window.startPolyGrab)return report('Пульт 5 · Браузер не смог запустить игру. Попробуй Safari или Chrome.');
+          window.startPolyGrab();
+        }catch(e){report('Пульт 5 · Ошибка запуска ('+(e.name||'JS')+'). Открой ссылку в Safari или Chrome.')}
+      }
+      field.oninput=format;
+      btn.disabled=false;btn.textContent='Подключиться';
+      form.onsubmit=e=>{e.preventDefault();join()};
+      if(/^#\d{6}$/.test(location.hash)){field.value=location.hash.slice(1);format();join()}
+      else window.addEventListener('hashchange',()=>{if(form.isConnected)location.reload()});
+    })();
+  </script>
+</body>
+</html>

@@ -6,9 +6,10 @@ export const address=code=>'polygrab-mp-v2-'+code;
 export function padUrl(page,code){
  const root=new URL('./',page);
  if(root.protocol==='file:'||/\/play\/PolyGrab\.html$/.test(new URL(page).pathname)){
-   return 'https://mp-digital-tools-ip.github.io/GameQR/play/pad.html#'+code;
+   return 'https://mp-digital-tools-ip.github.io/GameQR/play/pad.html?v=net5#'+code;
  }
- const url=new URL('play/pad.html',root);
+ const url=new URL('play/pad.html?v=net5',root);
+ if(new URL(page).searchParams.get('via')==='https')url.searchParams.set('via','https');
  url.hash=code;return url.href;
 }
 export function validInput(msg,turn,prev){
