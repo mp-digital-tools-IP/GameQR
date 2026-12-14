@@ -1,0 +1,48 @@
+name: Publish Poly Grab
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - favicon.svg
+      - play/**
+      - PolyGrab-WiFi.zip
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Package the browser game
+        run: |
+          mkdir -p _site
+          cp -r index.html favicon.svg play PolyGrab-WiFi.zip _site/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
