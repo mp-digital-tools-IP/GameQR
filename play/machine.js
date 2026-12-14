@@ -1,6 +1,6 @@
-import {claw,points,names,toy,ballBank} from './art.js?v=mp1';
-import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js?v=mp1';
-import {$,chord,beep,icon,read,save,value} from './ui.js?v=mp1';
+import {claw,points,names,roles,toy,ballBank} from './art.js?v=mp2';
+import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js?v=mp2';
+import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=mp2';
 export function machine(onChange,onBack,onRepeat){
  const stage=$('stage'),win=$('win'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('mp-toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;
@@ -8,7 +8,7 @@ export function machine(onChange,onBack,onRepeat){
  const pos={x:0,z:0};
  function setStats(){
    value('time',Math.ceil(left));$('time').classList.toggle('urgent',left<=8);value('score',score);value('best',best);
-   value('total',album.size+'/6');value('count','Собрано на этом экране: '+album.size+' из 6');
+   value('total',album.size+'/'+names.length);
    names.forEach((s,i)=>{
      $('item'+i).classList.toggle('won',album.has(i));$('token'+i).classList.toggle('won',album.has(i));
    });
@@ -99,7 +99,7 @@ export function machine(onChange,onBack,onRepeat){
      if(score>best){best=score;save('best',score)}
      const token=$('token'+hit.i);
      if(!reduced)token.animate([{transform:'scale(1)'},{transform:'scale(1.13)',background:'#ffe4e6'},{transform:'scale(1)'}],{duration:570,easing:'ease-out'});
-     flash(names[hit.i]+'  +'+n+(n>points[hit.i]?'  ×'+n/points[hit.i]:''));chord([524,660,784,1048]);burst(145,H*.33);setStats();
+     flash(roles[hit.i]+'  +'+n+(n>points[hit.i]?'  ×'+n/points[hit.i]:''));chord([524,660,784,1048]);burst(145,H*.33);setStats();
    }else{streak=0;flash('Мимо!');chord([250,155])}
    onChange();
  }
@@ -108,14 +108,30 @@ export function machine(onChange,onBack,onRepeat){
  }
  function summary(){
     const end=phase==='result',isLocal=owner==='local';
+    if(end&&isLocal){
+      const picks=[...new Set(caught)];
+      $('recap').hidden=false;
+      value('recapTitle',picks.length?'Твои игрушки':'Все профессии');
+      $('recapList').replaceChildren();
+      for(const i of picks.length?picks:names.keys()){
+        const b=document.createElement('button');
+        b.innerHTML=toy(i);b.title=roles[i];b.setAttribute('aria-label',roles[i]);
+        b.onclick=()=>openCareers(picks,i);
+        $('recapList').append(b);
+      }
+    }
     $('summary').hidden=false;
     $('summary').innerHTML=`<div class="result">${toy(caught.at(-1)??2)}<h2>${end?'Раунд окончен':'Пауза'}</h2><strong>${score}</strong><span>${end?'Поймано игрушек: '+catches:'Осталось '+Math.ceil(left)+' с'}</span>
-    ${end&&!isLocal?'<span>Продолжи на телефоне</span>':'<button id="resume" class="primary">'+icon('play')+(end?'Ещё раз':'Продолжить')+'</button>'}
+    ${end&&isLocal?'<button id="exploreLocal" class="primary">'+(caught.length?'Мои профессии · '+new Set(caught).size:'Все профессии')+'</button>':''}
+    ${end&&!isLocal?'<span>Открой профессии на телефоне</span>':'<button id="resume" class="primary">'+icon('play')+(end?'Ещё раз':'Продолжить')+'</button>'}
     <button class="text" id="home">${end?'К автомату':'Завершить раунд'}</button></div>`;
+    if($('exploreLocal'))$('exploreLocal').onclick=()=>openCareers(caught);
     if($('resume'))$('resume').onclick=()=>end?onRepeat():pause();$('home').onclick=()=>onBack();
  }
  function pause(){if(!['aim','drop'].includes(phase))return;paused=!paused;if(paused){$('bonus').hidden=true;summary();}else $('summary').hidden=true;onChange()}
  function reset(mode){
+   $('recap').hidden=true;
+   if(mode==='remote')for(const d of document.querySelectorAll('dialog[open]'))d.close();
    phase=mode==='none'?'idle':'aim';owner=mode;left=duration;streak=score=catches=notice=0;hit=null;items=prizes();caught=[];paused=false;pos.x=pos.z=0;lastScore='';fx=[];lastTime=performance.now();
    $('summary').hidden=$('bonus').hidden=true;setStats();paint();win.classList.toggle('active',phase==='aim');if(phase==='aim')chord([520,660,880]);onChange();
  }
@@ -161,7 +177,7 @@ export function machine(onChange,onBack,onRepeat){
  stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);point(e)};stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))point(e)};
  function status(){
    const focus=phase==='aim'?nearest(items,pos.x,pos.z):hit;
-   return {aimed:focus?.i??-1,phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1)}}
+   return {aimed:focus?.i??-1,phase,score,left:Math.ceil(left),paused,best,catches,lastScore,prize:caught.at(-1),found:phase==='result'?[...new Set(caught)]:undefined}}
  new ResizeObserver(paint).observe(win);paint();setStats();
  return {aim,grab,pause,tick,pos,reset,status,get phase(){return phase},get paused(){return paused}};
 }

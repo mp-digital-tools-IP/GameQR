@@ -1,8 +1,9 @@
+import {careers} from './careers.js?v=mp2';
 export const clamp=(n,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const duration=45;
 export const ease=n=>{n=clamp(n,0,1);return n*n*(3-2*n)};
 export function prizes(){
- const rows=[[2,4,0,3],[3,1,5,2,4],[0,2,3,1]];
+ const rows=[[6,4,10,7],[3,1,5,8,11],[0,2,9,1]];
  return rows.flatMap((list,r)=>list.map((i,k)=>({i,z:r-1,x:(k-(list.length-1)/2)*.446,tilt:[-7,5,-4,6,-6,9][(k+r*2)%6],r})));
 }
 export function nearest(items,x,z){
@@ -25,8 +26,12 @@ export function restock(items,caught,turn,random=Math.random){
   caught.empty=turn;
   const p=items.find(p=>p.empty&&p.empty<=turn-2);
   if(p){
+    const present=new Set(items.filter(t=>!t.empty).map(t=>t.i));
+    const missing=careers.map((_,i)=>i).filter(i=>!present.has(i));
+    const other=missing.filter(i=>i!==p.i);
+    const pool=other.length?other:missing;
+    if(pool.length)p.i=pool[Math.floor(random()*pool.length)];
     p.empty=0;
-    p.i=(p.i+1+Math.floor(random()*4))%6;
   }
   return p;
 }

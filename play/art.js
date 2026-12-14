@@ -1,17 +1,8 @@
-export const names=['Гермес','Формула','Байт','Клякса','Шестерёнка','Зачётка'];
-export const points=[150,120,100,110,130,250];
-export const roles=['Корги-стажёр','Гоночный болид','Мини-робот','Мастер печати','Инженер-механик','Золотая зачётка'];
-export const stories=[
- 'Гермес уже надел очки и худи Политеха. Осталось решить, в какой лаборатории пройдёт его первая практика.',
- 'Мини-болид по мотивам гоночных проектов Политеха. В команде за скорость отвечают и конструкторы, и программисты.',
- 'Внутри Байта живёт код. Два датчика помогают ему найти дорогу из лаборатории в столовую.',
- 'Четыре точки на берете Кляксы — краски CMYK. Из них в типографии складывается целый мир оттенков.',
- 'Шестерёнка передаёт движение от одной детали к другой. В мастерской Политеха она отвечает за точность.',
- 'Все экзамены на пять! Самый ценный приз в автомате приносит 250 очков, а с максимальным множителем — 750.'
-];
+import {careers} from './careers.js?v=mp2';
+export const names=careers.map(c=>c.name),points=careers.map(c=>c.points),roles=careers.map(c=>c.role);
 const folder=document.querySelector('script[src="/game/play.js"]')?'/game/':'./play/';
 export const asset=name=>folder+name;
-export const picture=i=>asset('toy-'+i+'.webp');
+export const picture=i=>asset('toy-'+i+'.webp'+(i===5?'?v=mp2':''));
 export const toy=i=>`<img class="figure" draggable="false" alt="${names[i]}" src="${picture(i)}">`;
 export const star='M12 2l3.1 6.45 7 1-5.06 5 1.2 7.05L12 18.1l-6.24 3.4 1.2-7.05-5.06-5 7-1Z';
 const gradient=(id,colors,vert=false)=>`<linearGradient id="${id}" x2="${vert?0:1}" y2="${vert?1:0}">${colors.split(' ').map((color,j,a)=>`<stop offset="${j/(a.length-1)}" stop-color="#${color}"/>`).join('')}</linearGradient>`;

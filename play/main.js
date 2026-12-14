@@ -1,9 +1,8 @@
 import {hostRelay,joinRelay} from './relay.js';
-import {makeUI,drawQR,targetInfo,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=mp1';
-import {machine} from './machine.js?v=mp1';
-import {advance,clamp,duration} from './logic.js?v=mp1';
+import {makeUI,drawQR,targetInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=mp2';
+import {machine} from './machine.js?v=mp2';
+import {advance,clamp,duration} from './logic.js?v=mp2';
 import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js';
-import {toy} from './art.js?v=mp1';
 const number=new URLSearchParams(location.search).get('pad'),phone=/^\d{6}$/.test(number||'');
 
 makeUI(phone);common();
@@ -211,7 +210,7 @@ function pad(){
    if(s.score>oldScore){chord([524,660,784]);navigator.vibrate?.([35,35,60]);toast(s.lastScore)}oldScore=s.score;
    if(phase==='idle'){screen(false,'Ты у пульта!','Комната '+number+' · 45 секунд на раунд',input.start?'Запускаем…':'Начать');return}
    if(phase==='result'){
-      if(before!=='result'){$('face').innerHTML=toy(Number.isInteger(s.prize)&&s.prize>=0&&s.prize<6?s.prize:0);chord([660,784,1048])}
+      if(before!=='result'){roundResults(s);chord([660,784,1048])}
       screen(false,'Раунд окончен',s.score+' очков · Игрушек: '+s.catches,'Ещё раз');return;
    }
    screen(true);targetInfo(s.aimed);

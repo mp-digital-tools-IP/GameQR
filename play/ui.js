@@ -1,4 +1,5 @@
-import {toy,star,names,points,defs,space,asset,stories,roles} from './art.js?v=mp1';
+import {careers,programLink,validToy,distinctToys} from './careers.js?v=mp2';
+import {toy,star,names,points,defs,space,asset,roles} from './art.js?v=mp2';
 import qrcode from './qr.js';
 export const $=s=>document.getElementById(s);
 const paths={
@@ -33,36 +34,51 @@ const help=`<dialog id="guide"><div>${button('closeGuide','close','Закрыт�
 <li>Отсканируй QR-код камерой телефона и нажми «Начать». Можно играть и на одном устройстве.</li>
 <li>Двигай джойстик или используй стрелки. Можно коснуться игрушки на игровом поле в локальном режиме.</li>
 <li>Когда кольцо станет зелёным, жми «Хватай!» или пробел. За 45 секунд собери как можно больше игрушек.</li>
-<li>Лови без промахов, чтобы увеличить очки до ×3. Золотая зачётка даёт 250 очков.</li></ol><a class="wifi" id="lanpack" href="./PolyGrab-WiFi.zip" download>Скачать игру для локальной сети</a><button class="primary" id="guideOk">Всё понятно</button></div></dialog>`;
+<li>Лови без промахов, чтобы увеличить очки до ×3. Золотая зачётка даёт 250 очков.</li>
+<li>После раунда открой «Мои профессии». У каждой игрушки есть задача и ссылка на программу Московского Политеха.</li></ol><a class="wifi" id="lanpack" href="./PolyGrab-WiFi.zip" download>Скачать игру для локальной сети</a><button class="primary" id="guideOk">Всё понятно</button></div></dialog>`;
 export function makeUI(remote){
  $('game').innerHTML=defs+`<div class="shell ${remote?'remote':''}">
- <header>${logo}${stats}<nav>${remote?'':button('albums','bag','Коллекция')}${button('help','help','Как играть')}${button('sound','on','Звук')}${button('full','full','На весь экран')}</nav></header>
+ <header>${logo}${stats}<nav>${remote?'':button('albums','bag','Профессии Политеха')}${button('help','help','Как играть')}${button('sound','on','Звук')}${button('full','full','На весь экран')}</nav></header>
  <div class="layout">
  ${remote?'':`<div class="cabinet"><div class="machine" id="machine"><div class="window" id="win">${space}
  <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Автомат с игрушками"></svg><div class="glass"></div>
  <div id="rail"><i></i></div><div class="side l"></div><div class="side r"></div><div class="sill"></div>
  <div id="bonus" hidden></div><div id="summary" class="shade" hidden></div>
  </div></div>
- <div class="tray"><button class="trayname" id="trayname">Коллекция <b id="total">0/6</b></button>
- ${names.map((n,i)=>`<button class="token" id="token${i}" title="${n} · ${points[i]} очков" aria-label="${n}, ${points[i]} очков">${toy(i)}<span>${points[i]}</span></button>`).join('')}
- <button id="all" aria-label="Все игрушки">${icon('arrows')}</button></div></div>`}
+ <div class="tray"><button class="trayname" id="trayname">Профессии <b id="total">0/${names.length}</b></button>
+ ${names.map((n,i)=>`<button class="token" id="token${i}" title="${n} · ${roles[i]} · ${points[i]} очков" aria-label="${n}, ${points[i]} очков">${toy(i)}</button>`).join('')}
+ <button id="all" aria-label="Все профессии">${icon('arrows')}</button></div></div>`}
  <aside id="panel">
- ${remote?`<section class="ticket" id="waiting"><div id="face">${toy(0)}</div><h1 id="waitText">Подключаемся…</h1><p id="queue"></p><button class="primary" id="begin" hidden>${icon('play')} Начать</button><button id="leave" class="text">Выйти из комнаты</button></section>`:
+ ${remote?`<section class="ticket" id="waiting"><div id="face">${toy(0)}</div><h1 id="waitText">Подключаемся…</h1><p id="queue"></p><button id="myRoles" class="primary" hidden></button><button class="primary" id="begin" hidden>${icon('play')} Начать</button><button id="leave" class="text">Выйти из комнаты</button></section>`:
  `<section class="ticket" id="ticket">
  <div class="join"><div class="jointitle"><h1 id="invite">Играй с телефона</h1><p id="tagline">Наведи камеру на QR-код</p></div>
  <div class="scan"><button id="qr" title="Скопировать ссылку на пульт" aria-label="Скопировать ссылку на пульт"><span class="spinner"></span></button></div>
  <div id="roomline"><button class="room" id="copy" aria-label="Скопировать ссылку на пульт"><span>Комната</span> <b id="code">··· ···</b>${icon('copy')}</button><button id="enter" class="text">Ввести код</button></div></div>
- <div class="local"><button class="primary" id="local">${icon('pad')} Играть здесь</button><div id="support">Клавиатура или сенсорный экран</div></div>
+ <div class="local"><button class="primary" id="local">${icon('pad')} Играть здесь</button><button id="browse">12 профессий ${icon("arrows")}</button><div id="support">Клавиатура или сенсорный экран</div></div>
  </section>`}
+ ${remote?'':'<section class="ticket" id="recap" hidden><h2 id="recapTitle"></h2><div id="recapList"></div><p>Выбери игрушку и реши задачу</p></section>'}
  ${pad}
  </aside></div>
  </div>
  <div class="toast" id="toast" role="status" hidden></div>
  ${help}
  <dialog id="joinDialog"><form id="form">${button('cancel','close','Закрыть')}<h2>Стать пультом</h2><p>Введи код с игрового экрана</p><input type="text" inputmode="numeric" id="number" placeholder="000 000" autocomplete="off" maxlength="7" required aria-label="Номер комнаты"><button class="primary" id="connect">Подключиться</button></form></dialog>
- <dialog id="collection"><div>${button('closeAlbum','close','Закрыть')}<h2>Коллекция Политеха</h2><p id="count"></p>
- <div class="feature"><div id="heroToy"></div><div class="story"><small id="field"></small><h3 id="heroName"></h3><p id="detail"></p></div></div>
- <div class="grid">${names.map((n,i)=>`<button id="item${i}" aria-label="${n}">${toy(i)}<strong>${n}</strong><span>${points[i]} очков</span><i>${icon('check')}</i></button>`).join('')}</div>
+ <dialog id="collection" aria-labelledby="galleryTitle"><div>
+ <div class="topline"><div><h2 id="galleryTitle">Профессии Политеха</h2><p id="count"></p></div>${button('closeAlbum','close','Закрыть')}</div>
+ <div class="feature"><div id="heroToy"></div><div class="story"><small id="field"></small><h3 id="heroName" tabindex="-1"></h3><p id="detail"></p></div></div>
+ <section class="task">
+  <small id="mission">Попробуй себя в профессии</small>
+  <h4 id="question"></h4>
+  <div id="answers"></div>
+  <div id="feedback" aria-live="polite"></div>
+  <button id="nextRole" hidden>Дальше ${icon('arrows')}</button>
+ </section>
+ <a id="program" target="_blank" rel="noopener noreferrer">
+  <div><small id="direction"></small><strong id="course"></strong><span>Программа на сайте Политеха <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+  <div id="careerQR" aria-hidden="true"></div>
+ </a>
+ <div class="filters"><button id="allRoles"></button><button id="roundRoles" hidden></button></div>
+ <div class="grid">${names.map((n,i)=>`<button id="item${i}" aria-label="${n}" title="${roles[i]}">${toy(i)}<strong>${n}</strong><i>${icon('check')}</i></button>`).join('')}</div>
  </div></dialog>`;
 }
 export function targetInfo(i){
@@ -70,13 +86,13 @@ export function targetInfo(i){
  const n=Number.isInteger(i)&&i>=0&&i<names.length?i:-1;
  if(el.dataset.id===String(n))return;
  el.dataset.id=n;
- el.innerHTML=n<0?'Наведи клешню на игрушку':toy(n)+'<strong>'+names[n]+'</strong><span>'+points[n]+' очков</span>';
+ el.innerHTML=n<0?'Наведи клешню на игрушку':toy(n)+'<div><strong>'+names[n]+'</strong> <span>'+points[n]+' очков</span><small>'+roles[n]+'</small></div>';
 }
-export function drawQR(url){
+export function drawQR(url,target=$('qr')){
  const qr=qrcode(0,'M');qr.addData(url);qr.make();
  const n=qr.getModuleCount();let path='';
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))path+='M'+x+' '+y+'h1v1h-1z';
- $('qr').innerHTML=`<svg viewBox="-4 -4 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect x="-4" y="-4" width="100%" height="100%" fill="white"/><path fill="#111214" d="${path}"/></svg>`;
+ target.innerHTML=`<svg viewBox="-4 -4 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect x="-4" y="-4" width="100%" height="100%" fill="white"/><path fill="#111214" d="${path}"/></svg>`;
 }
 let alertTimer;
 export function toast(s){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(alertTimer);alertTimer=setTimeout(()=>$('toast').hidden=true,2400)}
@@ -98,21 +114,12 @@ export function common(){
  $('sound').innerHTML=icon(sound?'on':'off');
  document.addEventListener('pointerdown',initSound,{passive:true});document.addEventListener('keydown',initSound);
  $('sound').onclick=()=>{sound=!sound;save('audio',sound);initSound();beep(740);$('sound').innerHTML=icon(sound?'on':'off')};
- for(const [id,key] of [['help','guide'],['enter','joinDialog'],['albums','collection']])if($(id))$(id).onclick=()=>$(key).showModal();
+ for(const [id,key] of [['help','guide'],['enter','joinDialog']])if($(id))$(id).onclick=()=>$(key).showModal();
  for(const d of document.querySelectorAll('dialog')){
     d.querySelector('.icon').type='button';d.querySelector('.icon').onclick=()=>d.close();
     d.onclick=e=>{if(e.target===d)d.close()};
  }
- function show(i){
-    value('heroName',i===5?roles[i]:names[i]);value('field',i===5?'Редкий приз':roles[i]);
-    value('detail',stories[i]);$('heroToy').innerHTML=toy(i);
-    names.forEach((_,n)=>$('item'+n).setAttribute('aria-pressed',String(n===i)));
-    if(!$('collection').open)$('collection').showModal();
- }
- if($('albums')){
-  $('albums').onclick=$('trayname').onclick=$('all').onclick=()=>show(0);
-  names.forEach((_,i)=>$('item'+i).onclick=$('token'+i).onclick=()=>show(i));
- }
+ connectGallery();
  $('guideOk').onclick=()=>$('guide').close();
  $('form').onsubmit=e=>{e.preventDefault();const n=$('number').value.replace(/\s/g,'');if(/^\d{6}$/.test(n))location.href='?pad='+n;else{$('number').setCustomValidity('Нужны шесть цифр');$('number').reportValidity()}};
  $('number').oninput=()=>$('number').setCustomValidity('');
@@ -124,4 +131,104 @@ export function joystick(drive,stop){
  function end(e){if(ptr==null||(e.pointerId!==undefined&&ptr!==e.pointerId))return;ptr=null;nub.style.transform='';el.classList.remove('drag');stop()}
  el.onpointerdown=e=>{if(ptr!==null)return;ptr=e.pointerId;el.setPointerCapture(ptr);el.classList.add('drag');move(e)};
  el.onpointermove=move;el.onlostpointercapture=el.onpointercancel=el.onpointerup=end;window.addEventListener('blur',end);
+}
+
+// The screen and the controller keep their own progress. A new player can take
+// over the machine while the previous player explores the results on the phone.
+let lastRound=[], opened=0, limited=false;
+const allIds=careers.map((_,i)=>i);
+const solved=new Set(distinctToys(read('mp-done',[])));
+const visibleIds=()=>limited?lastRound:allIds;
+
+function progress(){
+ const collected=distinctToys(read('mp-toys',[]));
+ value('count',`Собрано игрушек ${collected.length}/${names.length} · Решено задач ${solved.size}/${names.length}`);
+ names.forEach((name,n)=>{
+    const b=$('item'+n);
+    b.classList.toggle('won',collected.includes(n));
+    b.classList.toggle('solved',solved.has(n));
+    b.title=roles[n]+(collected.includes(n)?' · В коллекции':'')+(solved.has(n)?' · Задача решена':'');
+    b.hidden=limited&&!lastRound.includes(n);
+    b.setAttribute('aria-pressed',String(n===opened));
+    b.style.order=limited?lastRound.indexOf(n):n;
+ });
+ value('allRoles','Все профессии · '+names.length);
+ $('roundRoles').hidden=!lastRound.length;
+ value('roundRoles','За раунд · '+lastRound.length);
+ $('allRoles').setAttribute('aria-pressed',String(!limited));
+ $('roundRoles').setAttribute('aria-pressed',String(limited));
+}
+
+function showProfile(i,focus=false){
+ if(!validToy(i))return;
+ opened=i;
+ const c=careers[i];
+ value('heroName',c.role);value('field',c.name+' · '+c.points+' очков');
+ value('detail',c.story);$('heroToy').innerHTML=toy(i);
+ value('direction',c.code+(c.field===c.program?'':' · '+c.field));
+ value('course',c.program);$('program').href=programLink(i);
+ drawQR(programLink(i),$('careerQR'));
+ value('question',c.question);value('feedback','');
+ value('mission',solved.has(i)?'Задача решена · Можно повторить':'Попробуй себя в профессии');
+ $('answers').replaceChildren();$('nextRole').hidden=true;
+ const choices=[...c.options.entries()];
+ if(Math.random()<.5)choices.reverse();
+ for(const [index,text] of choices){
+   const b=document.createElement('button');b.textContent=text;
+   b.onclick=()=>{
+     const ok=index===c.correct;
+     b.classList.add(ok?'right':'wrong');
+     value('feedback',(ok?'Верно! ':'Попробуй ещё раз. ')+c.explanation);
+     $('feedback').className=ok?'right':'wrong';
+     if(!ok){beep(255,.14);return}
+     if(!solved.has(i)){solved.add(i);save('mp-done',[...solved])}
+     progress();chord([524,660,784]);
+     for(const btn of $('answers').children)btn.disabled=true;
+     value('mission',solved.size===names.length?'Все задачи решены!':'Задача решена');
+     const ids=visibleIds(), n=ids.indexOf(i);
+     const next=ids.slice(n+1).concat(ids.slice(0,n)).find(k=>!solved.has(k));
+     const more=allIds.find(k=>!solved.has(k));
+     const target=next??more;
+     if(target!==undefined){
+       $('nextRole').innerHTML=(next===undefined?'К другим профессиям':'Дальше · '+names[target])+icon('arrows');
+       $('nextRole').hidden=false;
+       $('nextRole').onclick=()=>{if(next===undefined)limited=false;showProfile(target,true)};
+     }
+   };
+   $('answers').append(b);
+ }
+ progress();
+ const d=$('collection');
+ if(!d.open)d.showModal();
+ if(focus)$('heroName').focus({preventScroll:true});
+ d.scrollTop=0;
+}
+export function openCareers(ids,selected){
+ if(ids!==undefined)lastRound=distinctToys(ids);
+ limited=ids!==undefined&&lastRound.length>0;
+ showProfile(selected??(limited?lastRound[0]:0));
+}
+export function roundResults(s){
+ const found=distinctToys(s.found??[s.prize]);
+ save('mp-toys',distinctToys([...distinctToys(read('mp-toys',[])),...found]));
+ $('face').innerHTML=toy(found.includes(s.prize)?s.prize:found[0]??0);
+ const b=$('myRoles');
+ b.hidden=false;
+ b.textContent=found.length?'Мои профессии · '+found.length:'Все профессии';
+ b.onclick=()=>openCareers(found);
+}
+function connectGallery(){
+ if($('albums')){
+  const fromLink=()=>{if(location.hash==='#professions')openCareers()};
+  window.addEventListener('hashchange',fromLink);
+  $('collection').addEventListener('close',()=>{
+    if(location.hash==='#professions')history.replaceState(null,'',location.pathname+location.search);
+  });
+  fromLink();
+  $('albums').onclick=$('trayname').onclick=$('all').onclick=$('browse').onclick=()=>openCareers();
+  names.forEach((_,i)=>$('token'+i).onclick=()=>openCareers(undefined,i));
+ }
+ names.forEach((_,i)=>$('item'+i).onclick=()=>showProfile(i,true));
+ $('allRoles').onclick=()=>{limited=false;showProfile(opened,true)};
+ $('roundRoles').onclick=()=>openCareers(lastRound);
 }
