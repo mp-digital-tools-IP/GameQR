@@ -1,6 +1,6 @@
 import {hostRelay,joinRelay} from './relay.js';
-import {makeUI,drawQR,targetInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=mp2';
-import {machine} from './machine.js?v=mp2';
+import {makeUI,drawQR,targetInfo,roundResults,common,joystick,icon,$,value,toast,beep,chord} from './ui.js?v=mp2b';
+import {machine} from './machine.js?v=mp2b';
 import {advance,clamp,duration} from './logic.js?v=mp2';
 import {id,newCode,address,padUrl,validInput,openPeer,send} from './link.js';
 const number=new URLSearchParams(location.search).get('pad'),phone=/^\d{6}$/.test(number||'');

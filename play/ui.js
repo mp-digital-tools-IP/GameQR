@@ -140,6 +140,15 @@ const allIds=careers.map((_,i)=>i);
 const solved=new Set(distinctToys(read('mp-done',[])));
 const visibleIds=()=>limited?lastRound:allIds;
 
+function syncSolved(){
+ for(const i of distinctToys(read('mp-done',[])))solved.add(i);
+}
+window.addEventListener('storage',e=>{
+ if(e.key==='pg2-mp-done'||e.key==='pg2-mp-toys'){
+   syncSolved();
+   if($('collection')?.open)progress();
+ }
+});
 function progress(){
  const collected=distinctToys(read('mp-toys',[]));
  value('count',`Собрано игрушек ${collected.length}/${names.length} · Решено задач ${solved.size}/${names.length}`);
@@ -161,7 +170,7 @@ function progress(){
 
 function showProfile(i,focus=false){
  if(!validToy(i))return;
- opened=i;
+ syncSolved();opened=i;
  const c=careers[i];
  value('heroName',c.role);value('field',c.name+' · '+c.points+' очков');
  value('detail',c.story);$('heroToy').innerHTML=toy(i);
@@ -181,6 +190,7 @@ function showProfile(i,focus=false){
      value('feedback',(ok?'Верно! ':'Попробуй ещё раз. ')+c.explanation);
      $('feedback').className=ok?'right':'wrong';
      if(!ok){beep(255,.14);return}
+     syncSolved();
      if(!solved.has(i)){solved.add(i);save('mp-done',[...solved])}
      progress();chord([524,660,784]);
      for(const btn of $('answers').children)btn.disabled=true;

@@ -1,6 +1,6 @@
 import {claw,points,names,roles,toy,ballBank} from './art.js?v=mp2';
 import {clamp,duration,ease,prizes,nearest,scoring,restock} from './logic.js?v=mp2';
-import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=mp2';
+import {$,chord,beep,icon,read,save,value,openCareers} from './ui.js?v=mp2b';
 export function machine(onChange,onBack,onRepeat){
  const stage=$('stage'),win=$('win'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let H=740, scale=1, items=prizes(),phase='idle',score=0,streak=0,catches=0,best=read('best',0),album=new Set(read('mp-toys',[])),caught=[],left=duration,hit=null,lastTime=0,t=0,cool=0,owner='none',paused=false;
@@ -13,6 +13,10 @@ export function machine(onChange,onBack,onRepeat){
      $('item'+i).classList.toggle('won',album.has(i));$('token'+i).classList.toggle('won',album.has(i));
    });
  }
+ function syncAlbum(){
+   for(const i of read('mp-toys',[]))if(Number.isInteger(i)&&i>=0&&i<names.length)album.add(i);
+ }
+ window.addEventListener('storage',e=>{if(e.key==='pg2-mp-toys'){syncAlbum();setStats()}});
  function place(x,z){
     const gap=Math.min(H*.157,145*scale);
     return [500+x*(443+12*z),H-Math.min(H*.128,105*scale)+(z-1)*gap];
@@ -95,7 +99,7 @@ export function machine(onChange,onBack,onRepeat){
  function collect(){
    if(won)return;won=true;
    if(hit){
-     const n=scoring(points[hit.i],streak);score+=n;streak++;catches++;caught.push(hit.i);album.add(hit.i);save('mp-toys',[...album]);
+     const n=scoring(points[hit.i],streak);score+=n;streak++;catches++;caught.push(hit.i);syncAlbum();album.add(hit.i);save('mp-toys',[...album]);
      if(score>best){best=score;save('best',score)}
      const token=$('token'+hit.i);
      if(!reduced)token.animate([{transform:'scale(1)'},{transform:'scale(1.13)',background:'#ffe4e6'},{transform:'scale(1)'}],{duration:570,easing:'ease-out'});
